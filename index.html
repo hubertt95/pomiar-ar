@@ -914,6 +914,14 @@ function rayPlane(o, n) { // przecięcie promienia widzenia z płaszczyzną pion
   if (!viewPose) return null; const { o: c, d } = viewPose; const den = vdot(d, n); if (Math.abs(den) < 1e-6) return null;
   const tt = vdot(vsub(o, c), n) / den; if (tt < 0.1 || tt > 15) return null; return { x: c[0] + d[0] * tt, y: c[1] + d[1] * tt, z: c[2] + d[2] * tt, kind: 'plane', t: tt };
 }
+/** Normalna płaszczyzny roboczej: od punktu bazowego w stronę aparatu (pozioma), dociągnięta do normalnej najbliższej ściany modelu. */
+function baseNormal(p) {
+  let n = horiz(vsub(viewPose.o, [p.x, p.y, p.z])); if (!isFinite(n[0]) || Math.hypot(n[0], n[2]) < 0.5) n = horiz(vscale(viewPose.d, -1));
+  if (AR.origin && S.room.pts.length >= 3) { const q = toRoom(p); const a0 = fromRoom([0, 0, 0]); let best = null;
+    S.room.pts.forEach((_, k) => { const f = wallFrame(S.room.pts, k); const rel = [q.x - f.o[0], 0, q.z - f.o[2]]; const dist = Math.abs(vdot(rel, f.n)) + Math.max(0, -vdot(rel, f.u), vdot(rel, f.u) - f.len); const nb = fromRoom([f.n[0], 0, f.n[2]]); const nAR = horiz([nb.x - a0.x, 0, nb.z - a0.z]); const dot = vdot(nAR, n); if (dot > 0.82 && (!best || dist < best.dist)) best = { dist, nAR }; });
+    if (best && best.dist < 120) n = best.nAR; }
+  return n;
+}
 function floorTarget(surface) { if (surface && (AR.floorY == null || Math.abs(surface.y - AR.floorY) < 0.25)) return surface; return rayFloor(); }
 
 async function checkAR() {
@@ -999,7 +1007,7 @@ function chooseTarget(surface) {
     if (surface && (AR.floorY == null || Math.abs(surface.y - AR.floorY) < 0.12)) return surface;
     return rayFloor() || (surface && AR.floorY == null ? surface : null);
   }
-  if (arMode === 'height') return heightBase ? rayPlane(heightBase.o, heightBase.n) : floorTarget(surface);
+  if (arMode === 'height') return heightBase ? (rayPlane(heightBase.o, heightBase.n) || (surface && surface.y - heightBase.o[1] > 1.5 ? surface : null)) : floorTarget(surface);
   // elementy
   const T = TYPES[$('arType').value] || TYPES.inne;
   if (FLOOR_TYPES.includes($('arType').value)) return floorTarget(surface);
@@ -1010,7 +1018,7 @@ function updateReticle() {
   reticleRing.visible = false; reticleDot.visible = false; const cross = $('arCross');
   if (!target) { cross.className = 'bad'; return; }
   if (target.kind === 'surface') { reticleRing.visible = true; reticleRing.matrix.fromArray(target.matrix); cross.className = 'good'; }
-  else { reticleDot.visible = true; reticleDot.position.set(target.x, target.y, target.z); reticleDot.material.color.set(target.kind === 'wall' ? 0xfbbf24 : 0x4ade80); cross.className = target.kind === 'wall' ? 'model' : 'good'; }
+  else { reticleDot.visible = true; reticleDot.position.set(target.x, target.y, target.z); reticleDot.material.color.set(target.kind === 'wall' ? 0xfbbf24 : 0x4ade80); cross.className = (target.kind === 'wall' || target.kind === 'plane') ? 'model' : 'good'; }
 }
 
 /* ---------- tryby ---------- */
@@ -1056,8 +1064,8 @@ function arAddPoint() {
     if (anchorsOK) { if (lastHitResult && target.kind === 'surface' && lastHitResult.createAnchor) { lastHitResult.createAnchor().then(a => { c.anchor = a; }).catch(() => { pendingAnchor = { corner: c }; }); } else pendingAnchor = { corner: c }; }
     setArMode('corners'); if (navigator.vibrate) navigator.vibrate(30);
   } else if (arMode === 'height') {
-    if (!heightBase) { if (!viewPose) return; heightBase = { o: [p.x, p.y, p.z], n: horiz(vscale(viewPose.d, -1)) }; arHint(); rebuildArGraphics(); if (navigator.vibrate) navigator.vibrate(30); return; }
-    const h = (p.y - heightBase.o[1]) * 100; if (h < 150 || h > 500) { toast(`Zmierzono ${fmt(h)} cm – to nie wygląda na sufit. Celuj w styk ściany z sufitem.`); return; }
+    if (!heightBase) { if (!viewPose) return; heightBase = { o: [p.x, p.y, p.z], n: baseNormal(p) }; arHint(); rebuildArGraphics(); if (navigator.vibrate) navigator.vibrate(30); return; }
+    const h = (p.y - heightBase.o[1]) * 100; if (h < 150 || h > 420) { toast(`Zmierzono ${fmt(h)} cm – to nie wygląda na sufit. Stań ok. 1–2 m od ściany i celuj w styk ściany z sufitem.`); return; }
     AR.ceilY = AR.floorY + h / 100; S.room.H = r1(h); S.room.Hlocked = true; S.room.Hsrc = 'ar'; heightBase = null; toast(`Wysokość: ${fmt(h)} cm (AR)`); if (navigator.vibrate) navigator.vibrate(30); arHint(); rebuildArGraphics(); persist();
   } else if (arMode === 'elements') {
     const type = $('arType').value; const T = TYPES[type];
@@ -1071,14 +1079,14 @@ function arAddPoint() {
 /** Ściana robocza: płaszczyzna pionowa przez punkt na podłodze, kierunek z najbliższej ściany modelu. */
 function setWork(p) {
   const q = toRoom(p); const room = S.room; let best = null;
-  const toCam0 = horiz(vscale(viewPose.d, -1)); const a0 = fromRoom([0, 0, 0]);
+  const toCam0 = horiz(vsub(viewPose.o, [p.x, p.y, p.z])); const a0 = fromRoom([0, 0, 0]);
   room.pts.forEach((_, k) => { const f = wallFrame(room.pts, k); const rel = [q.x - f.o[0], 0, q.z - f.o[2]]; const along = vdot(rel, f.u); const dist = Math.abs(vdot(rel, f.n));
     const nb = fromRoom([f.n[0], 0, f.n[2]]); const nAR = horiz([nb.x - a0.x, 0, nb.z - a0.z]); const facing = Math.max(0, vdot(nAR, toCam0)); // ściana, na którą patrzymy
     const score = dist + Math.max(0, -along, along - f.len) + (1 - facing) * 120; if (!best || score < best.score) best = { k, dist, along, f, score }; });
   const k = best ? best.k : 0; const f = best ? best.f : wallFrame(room.pts, 0);
   // kierunek ściany w układzie AR
   const a = fromRoom([0, 0, 0]), b = fromRoom([f.u[0], 0, f.u[2]]); let u = horiz([b.x - a.x, 0, b.z - a.z]);
-  const toCam = horiz(vscale(viewPose.d, -1)); let n = [-u[2], 0, u[0]]; if (vdot(n, toCam) < 0) n = vscale(n, -1);
+  const toCam = horiz(vsub(viewPose.o, [p.x, p.y, p.z])); let n = [-u[2], 0, u[0]]; if (vdot(n, toCam) < 0) n = vscale(n, -1);
   if (Math.abs(vdot(n, toCam)) < 0.5) { n = toCam; u = [n[2], 0, -n[0]]; } // patrzymy pod dużym kątem – płaszczyzna prostopadła do widoku
   let along0 = best ? best.along : 0; if (best && Math.abs(best.along) < 0.35 * 100) along0 = 0; else if (best && Math.abs(best.along - f.len) < 35) along0 = f.len;
   along0 = Math.max(0, Math.min(f.len, along0));
@@ -1160,7 +1168,7 @@ function rebuildArGraphics() {
 }
 function updateArLive() {
   const live = $('arLive');
-  if (!target) { live.textContent = arMode === 'corners' && AR.floorY == null ? 'szukam podłogi…' : 'celuj w ścianę / podłogę pokoju'; if (previewLine) previewLine.visible = false; return; }
+  if (!target) { live.textContent = arMode === 'corners' && AR.floorY == null ? 'szukam podłogi…' : (arMode === 'height' && heightBase) || (arMode === 'elements' && work) ? 'obróć telefon w stronę tej ściany' : 'celuj w podłogę przy ścianie'; if (previewLine) previewLine.visible = false; return; }
   if (arMode === 'corners' && !AR.closed && AR.corners.length) {
     const a = AR.corners.at(-1); const d = Math.hypot(target.x - a.x, target.z - a.z) * 100; live.textContent = `ściana ${AR.corners.length}: ${fmt(d)} cm`;
     const y = AR.floorY + 0.005;
