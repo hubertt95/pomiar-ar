@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111">
+<title>Pomiar AR – pomieszczenie</title>
+<style>
+:root{--bg:#f3f4f6;--panel:#ffffff;--line:#d9dde3;--text:#15181e;--muted:#667085;--accent:#e8720c;--accent2:#2563eb;--ok:#16a34a;--danger:#dc2626;--radius:10px;--shadow:0 1px 3px rgba(0,0,0,.08)}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.4;display:flex;flex-direction:column;height:100dvh;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer}input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0 0 6px;font-weight:650}h2{font-size:17px}h3{color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-size:12px;margin-top:14px}
+p{margin:0 0 8px}.muted{color:var(--muted)}.small{font-size:12px}
+header{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 40px;padding-top:env(safe-area-inset-top)}
+header .ttl{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+header button{height:28px;border:0;background:transparent;color:var(--accent2);padding:0 8px;border-radius:6px;font-size:13px;font-weight:600}
+main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.step{display:none;flex:1 1 auto;min-height:0;flex-direction:column}.step.on{display:flex}
+.scroll{overflow:auto;padding:14px;flex:1 1 auto;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px;box-shadow:var(--shadow)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{min-width:0}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:9px 12px;border-radius:8px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.sec{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn.dng{color:var(--danger)}.btn.sm{padding:5px 9px;font-size:12px}.btn.blk{width:100%}.btn:disabled{opacity:.45}.btn.big{padding:14px 18px;font-size:16px;border-radius:12px}
+.field{display:flex;flex-direction:column;gap:3px;flex:1 1 90px}.field label{font-size:11px;color:var(--muted);font-weight:600}
+.field input,.field select,.field textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px;width:100%;font-size:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--text)}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.list{display:flex;flex-direction:column;gap:6px}.item{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel)}
+.item .c{width:12px;height:12px;border-radius:3px;flex:0 0 12px}.item .t{flex:1;min-width:0}.item .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item .t span{font-size:12px;color:var(--muted)}
+.canvasWrap{position:relative;flex:1 1 0;min-height:0;background:#111;touch-action:none;overflow:hidden}
+.canvasWrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{flex:0 0 46%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);padding:10px 12px}
+.hint{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px}
+.ovl{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.ovl>*{pointer-events:auto}
+.ovl .chip{background:rgba(255,255,255,.92);color:#111;border-color:transparent}.ovl .chip.on{background:var(--accent);color:#fff}
+.info3d{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(255,255,255,.95);color:#111;border-radius:8px;padding:8px 10px;font-size:13px;display:none}
+table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;white-space:nowrap}th{color:var(--muted);font-weight:600}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tblwrap{overflow-x:auto}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}.sheet.on{display:flex}
+.sheet .box{background:var(--panel);width:100%;max-width:560px;max-height:88dvh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px 20px}
+@media (min-width:900px){.step.split{flex-direction:row}.step.split .canvasWrap{flex:1 1 auto}.step.split .panel{flex:0 0 400px;border-top:0;border-left:1px solid var(--line)}.sheet{align-items:center}.sheet .box{border-radius:16px}}
+#toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:#111;color:#fff;padding:9px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:200;max-width:92vw;text-align:center}
+#toast.on{opacity:.95}
+.lbl{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;font-size:12px;margin:2px 4px 2px 0}
+nav{flex:0 0 auto;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:transparent;color:var(--muted);padding:7px 2px 6px;font-size:10.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
+.ok{color:var(--ok)}.bad{color:var(--danger)}
+/* nakładka AR (DOM overlay) */
+#arOverlay{display:none;position:fixed;inset:0;z-index:100;pointer-events:none;color:#fff;font-size:14px}
+#arOverlay.on{display:block}
+#arOverlay *{pointer-events:auto}
+#arTop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));display:flex;flex-direction:column;gap:6px}
+#arTop .chips .chip{background:rgba(255,255,255,.9);color:#111;border-color:transparent}#arTop .chips .chip.on{background:var(--accent);color:#fff}
+#arHint{background:rgba(0,0,0,.55);border-radius:8px;padding:6px 10px;font-size:13px}
+#arCross{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.4);pointer-events:none}
+#arCross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%}
+#arCross.bad{border-color:#f87171}#arCross.good{border-color:#4ade80}
+#arBottom{position:absolute;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.7));display:flex;flex-direction:column;gap:8px;align-items:center}
+#arBottom .row{justify-content:center;width:100%}
+#arLive{font-size:22px;font-weight:700;text-shadow:0 1px 3px #000}
+#arBottom .btn{border-color:transparent}
+#arBottom select{background:rgba(255,255,255,.95);color:#111;border:0;border-radius:8px;padding:8px;font-size:14px}
+</style>
+</head>
+<body>
+<header><span class="ttl" id="hdrTitle">Pomiar AR</span><button id="btnSaveProj">Zapisz</button><button id="btnNewProj">Nowy</button></header>
+<main>
+
+<!-- 1. POMIAR AR -->
+<section class="step on" id="step-ar">
+  <div class="scroll">
+    <div class="card">
+      <h2>Pomiar pomieszczenia w AR</h2>
+      <p class="muted">Telefon śledzi swoje położenie (ARCore), więc wystarczy celować w narożniki podłogi i stukać – obrys pokoju z <b>prawdziwymi wymiarami</b> powstaje sam. Potem możesz dodać gniazdka, okna, odpływy celując w nie na ścianie.</p>
+      <div id="arStatus" class="hint">Sprawdzam obsługę AR…</div>
+      <button class="btn pri big blk" id="btnStartAR" disabled>▶ Rozpocznij pomiar AR</button>
+      <p class="small muted" style="margin-top:8px">Wymagania: Android z Google Play Services for AR (ARCore), przeglądarka Chrome, strona otwarta przez https. Przed pomiarem powoli „omieć” telefonem podłogę przy ścianach – AR musi ją najpierw rozpoznać (pojawia się zielony celownik).</p>
+    </div>
+    <div class="card">
+      <h3>Jak mierzyć</h3>
+      <ol style="margin:0;padding-left:18px" class="small">
+        <li><b>Narożniki</b>: stań tak, by widzieć narożnik podłogi (styk dwóch ścian z podłogą). Nakieruj celownik dokładnie w ten punkt i stuknij <b>Dodaj</b>. Idź po kolei dookoła pokoju (zgodnie z ruchem wskazówek zegara). Na ekranie widzisz obrys i długości na żywo.</li>
+        <li>Po ostatnim narożniku stuknij <b>Zamknij obrys</b> – obrys zostanie wyrównany do kątów prostych (opcja).</li>
+        <li><b>Wysokość</b>: nakieruj celownik na sufit (lub górną krawędź ściany) i stuknij Dodaj – albo wpisz H ręcznie w Rzucie.</li>
+        <li><b>Elementy</b>: wybierz typ, nakieruj celownik na gniazdko / środek odpływu (1 stuknięcie) albo na dwa przeciwległe narożniki okna czy drzwi (2 stuknięcia). Apka sama przypisze element do właściwej ściany i policzy „od lewej / od podłogi”.</li>
+        <li><b>Zakończ</b> → Rzut: czerwone/zielone krawędzie, klik w krawędź → poprawka z miarki, Model 3D, Raport, DXF.</li>
+      </ol>
+    </div>
+    <div class="card" id="arSummary"></div>
+  </div>
+</section>
+
+<!-- 2. RZUT -->
+<section class="step split" id="step-plan">
+  <div class="canvasWrap" id="planWrap" style="background:#f8f7f3"><canvas id="plan"></canvas></div>
+  <div class="panel">
+    <div class="row">
+      <div class="field" style="flex:2"><label>Nazwa pomieszczenia</label><input id="rName" placeholder="np. Kuchnia – Kowalscy"></div>
+      <div class="field" style="flex:1"><label>Wysokość H [cm]</label><input id="rH" type="number" inputmode="decimal" step="0.1"></div>
+    </div>
+    <div class="hint" id="planHint">Stuknij krawędź, aby wpisać/poprawić jej długość. Przeciągnij narożnik, aby zmienić kształt. Góra rysunku = ściana 1.</div>
+    <div class="chips" style="margin-bottom:8px">
+      <button class="chip" id="presetRect">▭ Prostokąt</button>
+      <button class="chip" id="presetL">┗ Kształt L</button>
+      <button class="chip" id="addVertex">＋ Narożnik na krawędzi</button>
+      <button class="chip" id="delVertex">－ Usuń narożnik</button>
+      <label class="chip"><input type="checkbox" id="orthoChk" checked> kąty proste</label>
+    </div>
+    <h3>Ściany</h3>
+    <div id="wallList" class="list"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" style="flex:1" id="goElems">Elementy →</button><button class="btn sec" style="flex:1" id="go3d">Model 3D →</button></div>
+  </div>
+</section>
+
+<!-- 3. ELEMENTY -->
+<section class="step" id="step-elements">
+  <div class="scroll">
+    <div class="card">
+      <div class="row"><h2 style="flex:1">Elementy (<span id="elCount">0</span>)</h2><button class="btn pri" id="btnManual">＋ Dodaj ręcznie</button></div>
+      <p class="small muted">Elementy zmierzone w AR mają oznaczenie „AR”. Stuknij element, aby poprawić wartości wg miarki.</p>
+      <div class="list" id="elemList"></div>
+    </div>
+    <div class="row"><button class="btn" style="flex:1" id="go3d2">Model 3D →</button><button class="btn sec" style="flex:1" id="goReport">Raport →</button></div>
+  </div>
+</section>
+
+<!-- 4. 3D -->
+<section class="step" id="step-3d">
+  <div class="canvasWrap" id="wrap3d" style="background:#1b1f27">
+    <canvas id="c3d"></canvas>
+    <div class="ovl"><button class="chip on" id="t3labels">Etykiety</button><button class="chip on" id="t3ceil">Sufit</button><button class="chip" id="t3reset">⟲ Widok</button></div>
+    <div class="info3d" id="info3d"></div>
+  </div>
+</section>
+
+<!-- 5. RAPORT -->
+<section class="step" id="step-report">
+  <div class="scroll">
+    <div class="card" id="reportHead"></div>
+    <div class="card">
+      <h3>Eksport</h3>
+      <div class="row">
+        <button class="btn sm" id="exCopy">📋 Kopiuj raport</button>
+        <button class="btn sm pri" id="exDXF">DXF – rzut + widoki ścian</button>
+        <button class="btn sm" id="exCSV">CSV</button>
+        <button class="btn sm" id="exOBJ">OBJ (3D)</button>
+        <button class="btn sm" id="exJSON">Projekt (JSON)</button>
+        <label class="btn sm"><input type="file" accept="application/json,.json" id="inProj" hidden>Wczytaj projekt</label>
+      </div>
+      <p class="small muted" style="margin-top:6px">DXF otworzysz w AutoCAD, Pro100, CorpusCAD, SketchUp, LibreCAD – tam „Zapisz jako DWG”. Jednostki: cm.</p>
+    </div>
+    <div id="reportBody"></div>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-step="ar"><i>📡</i>Pomiar AR</button>
+  <button data-step="plan"><i>📐</i>Rzut</button>
+  <button data-step="elements"><i>🪟</i>Elementy</button>
+  <button data-step="3d"><i>🧊</i>Model 3D</button>
+  <button data-step="report"><i>📄</i>Raport</button>
+</nav>
+
+<!-- nakładka AR -->
+<div id="arOverlay">
+  <div id="arTop">
+    <div class="chips"><button class="chip on" data-m="corners">1 Narożniki</button><button class="chip" data-m="height">2 Wysokość</button><button class="chip" data-m="elements">3 Elementy</button><button class="chip" id="arExit" style="margin-left:auto">✕ Zakończ</button></div>
+    <div id="arHint">Powoli przesuwaj telefon nad podłogą, aż pojawi się zielony celownik.</div>
+  </div>
+  <div id="arCross"></div>
+  <div id="arBottom">
+    <div id="arLive"></div>
+    <div class="row" id="arTypeRow" style="display:none"><select id="arType"></select></div>
+    <div class="row">
+      <button class="btn sm" id="arUndo">↶ Cofnij</button>
+      <button class="btn pri big" id="arAdd">＋ Dodaj punkt</button>
+      <button class="btn sm" id="arClose">Zamknij obrys</button>
+    </div>
+  </div>
+</div>
+
+<!-- Arkusz: wymiar -->
+<div class="sheet" id="lenSheet"><div class="box">
+  <h2 id="lsTitle">Wymiar</h2><p class="small muted" id="lsInfo"></p>
+  <div class="field"><label>Rzeczywisty wymiar [cm]</label><input id="lsVal" type="number" inputmode="decimal" step="0.1"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="lsFree">Zwolnij</button><span style="flex:1"></span><button class="btn" id="lsCancel">Anuluj</button><button class="btn pri" id="lsApply">Zastosuj</button></div>
+</div></div>
+<!-- Arkusz: element -->
+<div class="sheet" id="sheet"><div class="box">
+  <h2 id="fTitle">Element</h2>
+  <div class="row"><div class="field" style="flex:2"><label>Nazwa</label><input id="fName"></div><div class="field" style="flex:2"><label>Typ</label><select id="fType"></select></div></div>
+  <div class="row"><div class="field"><label>Ściana / płaszczyzna</label><select id="fSurf"></select></div></div>
+  <div class="row"><div class="field"><label id="fXl">Od lewej [cm]</label><input id="fX" type="number" inputmode="decimal" step="0.1"></div><div class="field"><label id="fYl">Od podłogi [cm]</label><input id="fY" type="number" inputmode="decimal" step="0.1"></div></div>
+  <div class="row"><div class="field"><label id="fWl">Szerokość [cm]</label><input id="fW" type="number" inputmode="decimal" step="0.1"></div><div class="field" id="fHbox"><label>Wysokość [cm]</label><input id="fH" type="number" inputmode="decimal" step="0.1"></div></div>
+  <p class="small muted" id="fFromPhoto"></p>
+  <div class="field"><label>Notatka</label><input id="fNote" placeholder="np. parapet 3 cm"></div>
+  <div class="row" style="margin-top:12px"><button class="btn dng" id="fDel">Usuń</button><span style="flex:1"></span><button class="btn" id="fCancel">Anuluj</button><button class="btn pri" id="fSave">Zapisz</button></div>
+</div></div>
+<div class="sheet" id="textSheet"><div class="box">
+  <h2 id="tsTitle">Plik</h2><p class="small muted">Jeśli pobieranie się nie uruchomiło – skopiuj zawartość i wklej do pliku o podanej nazwie.</p>
+  <textarea id="tsText" style="width:100%;height:40vh;border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:11px"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="tsCopy">Kopiuj</button><button class="btn" id="tsClose">Zamknij</button></div>
+</div></div>
+<div id="toast"></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+// Geometria: wektory, kamera otworkowa, kwaterniony, Levenberg–Marquardt, wielokąty.
+const r1 = v => (Math.round(v * 10) / 10) || 0;
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vscale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = a => Math.hypot(a[0], a[1], a[2]);
+const vnorm = a => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** Układ równań liniowych (eliminacja Gaussa z wyborem elementu głównego). */
+function solveLin(A0, b0) {
+  const n = b0.length; const A = A0.map(r => r.slice()); const b = b0.slice();
+  for (let i = 0; i < n; i++) {
+    let m = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
+    [A[i], A[m]] = [A[m], A[i]];[b[i], b[m]] = [b[m], b[i]];
+    const p = A[i][i]; if (Math.abs(p) < 1e-14) return null;
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / p; if (!f) continue; for (let c = i; c < n; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c]; x[i] = s / A[i][i]; }
+  return x;
+}
+
+/* ---------- obroty ---------- */
+const qNorm = q => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / n, q[1] / n, q[2] / n, q[3] / n]; };
+function qToR(q) {
+  const [w, x, y, z] = qNorm(q);
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+}
+function rToQ(R) {
+  const t = R[0][0] + R[1][1] + R[2][2]; let w, x, y, z;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (R[2][1] - R[1][2]) / s; y = (R[0][2] - R[2][0]) / s; z = (R[1][0] - R[0][1]) / s; }
+  else if (R[0][0] > R[1][1] && R[0][0] > R[2][2]) { const s = Math.sqrt(1 + R[0][0] - R[1][1] - R[2][2]) * 2; w = (R[2][1] - R[1][2]) / s; x = s / 4; y = (R[0][1] + R[1][0]) / s; z = (R[0][2] + R[2][0]) / s; }
+  else if (R[1][1] > R[2][2]) { const s = Math.sqrt(1 + R[1][1] - R[0][0] - R[2][2]) * 2; w = (R[0][2] - R[2][0]) / s; x = (R[0][1] + R[1][0]) / s; y = s / 4; z = (R[1][2] + R[2][1]) / s; }
+  else { const s = Math.sqrt(1 + R[2][2] - R[0][0] - R[1][1]) * 2; w = (R[1][0] - R[0][1]) / s; x = (R[0][2] + R[2][0]) / s; y = (R[1][2] + R[2][1]) / s; z = s / 4; }
+  return qNorm([w, x, y, z]);
+}
+/** Macierz obrotu kamery (wiersze: x_c w prawo, y_c w dół, z_c do przodu) patrzącej w kierunku fwd. */
+function rLook(fwd, up = [0, 1, 0]) {
+  const zc = vnorm(fwd); let yc = vscale(up, -1);
+  yc = vnorm(vsub(yc, vscale(zc, vdot(yc, zc))));
+  const xc = vcross(yc, zc);
+  return [xc, yc, zc];
+}
+
+/* ---------- kamera otworkowa: cam = {C:[x,y,z], q:[w,x,y,z], f, cx, cy} ---------- */
+function withR(cam) { return { ...cam, R: qToR(cam.q) }; }
+function project(cam, X) {
+  const R = cam.R || qToR(cam.q); const d = vsub(X, cam.C);
+  const zc = vdot(R[2], d);
+  return { x: cam.cx + cam.f * vdot(R[0], d) / zc, y: cam.cy + cam.f * vdot(R[1], d) / zc, z: zc };
+}
+function rayDir(cam, u, v) {
+  const R = cam.R || qToR(cam.q); const dc = [(u - cam.cx) / cam.f, (v - cam.cy) / cam.f, 1];
+  return vnorm([R[0][0] * dc[0] + R[1][0] * dc[1] + R[2][0] * dc[2], R[0][1] * dc[0] + R[1][1] * dc[1] + R[2][1] * dc[2], R[0][2] * dc[0] + R[1][2] * dc[1] + R[2][2] * dc[2]]);
+}
+
+/* ---------- Levenberg–Marquardt z numerycznym jakobianem ---------- */
+function lm(x0, resFn, eps, iters = 40) {
+  let x = x0.slice(), r = resFn(x), cost = dot(r, r), lambda = 1e-3; const n = x.length;
+  if (!n) return { x, cost };
+  for (let it = 0; it < iters; it++) {
+    const m = r.length; const J = new Array(n);
+    for (let j = 0; j < n; j++) {
+      const xp = x.slice(); xp[j] += eps[j]; const rp = resFn(xp); const col = new Float64Array(m);
+      for (let i = 0; i < m; i++) col[i] = (rp[i] - r[i]) / eps[j]; J[j] = col;
+    }
+    const A = [], g = [];
+    for (let a = 0; a < n; a++) { A.push(new Array(n).fill(0)); let s = 0; const Ja = J[a]; for (let i = 0; i < m; i++) s += Ja[i] * r[i]; g.push(-s); }
+    for (let a = 0; a < n; a++) for (let b = a; b < n; b++) { let s = 0; const Ja = J[a], Jb = J[b]; for (let i = 0; i < m; i++) s += Ja[i] * Jb[i]; A[a][b] = A[b][a] = s; }
+    let improved = false;
+    for (let k = 0; k < 10; k++) {
+      const Ad = A.map((row, i) => { const rr = row.slice(); rr[i] += lambda * (rr[i] + 1e-6); return rr; });
+      const dx = solveLin(Ad, g); if (!dx) { lambda *= 10; continue; }
+      const xn = x.map((v, i) => v + dx[i]); const rn = resFn(xn); const cn = dot(rn, rn);
+      if (cn < cost) { const rel = (cost - cn) / (cost || 1); x = xn; r = rn; cost = cn; lambda = Math.max(1e-9, lambda * 0.3); improved = true; if (rel < 1e-7) return { x, cost }; break; }
+      lambda *= 10;
+    }
+    if (!improved) break;
+  }
+  return { x, cost };
+}
+function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+
+/* ---------- wielokąty (rzut: x w prawo, z w dół rysunku = do przodu pokoju) ---------- */
+function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q.x * r.z - r.x * q.z; } return a / 2; }
+function pointInPoly(p, x, z) {
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i], b = p[j];
+    if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}
+/** Triangulacja wielokąta prostego metodą „ear clipping” (indeksy wierzchołków). */
+function earClip(pts) {
+  const n = pts.length; if (n < 3) return [];
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+  const sign = polyArea(pts) > 0 ? 1 : -1; const tris = []; let guard = 0;
+  const cross = (a, b, c) => ((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) * sign;
+  const inTri = (p, a, b, c) => cross(a, b, p) >= -1e-9 && cross(b, c, p) >= -1e-9 && cross(c, a, p) >= -1e-9;
+  while (idx.length > 3 && guard++ < 5000) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const i0 = idx[(i + idx.length - 1) % idx.length], i1 = idx[i], i2 = idx[(i + 1) % idx.length];
+      const a = pts[i0], b = pts[i1], c = pts[i2];
+      if (cross(a, b, c) <= 1e-9) continue;
+      let ok = true; for (const j of idx) { if (j === i0 || j === i1 || j === i2) continue; if (inTri(pts[j], a, b, c)) { ok = false; break; } }
+      if (!ok) continue;
+      tris.push([i0, i1, i2]); idx.splice(i, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+/** Układ ściany k (od P_k do P_{k+1}): o, u (wzdłuż ściany, od lewej patrząc od środka), v (góra), n (do środka pokoju). */
+function wallFrame(pts, k) {
+  const a = pts[k], b = pts[(k + 1) % pts.length]; const dx = b.x - a.x, dz = b.z - a.z; const len = Math.hypot(dx, dz) || 1;
+  const u = [dx / len, 0, dz / len]; const n = vcross(u, [0, 1, 0]);
+  return { o: [a.x, 0, a.z], u, v: [0, 1, 0], n, len };
+}
+/** Układ dowolnej powierzchni: 'w3' | 'floor' | 'ceil'. Dla podłogi/sufitu: u = x rzutu, v = z rzutu. */
+function surfFrame(room, surf) {
+  if (surf === 'floor') return { o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, 1, 0], len: 0 };
+  if (surf === 'ceil') return { o: [0, room.H, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0], len: 0 };
+  return wallFrame(room.pts, +surf.slice(1));
+}
+function surfToWorld(room, surf, x, y, off = 0) {
+  const f = surfFrame(room, surf);
+  return vadd(vadd(vadd(f.o, vscale(f.u, x)), vscale(f.v, y)), vscale(f.n, off));
+}
+/** Przecięcie promienia z pikselem (u,v) z najbliższą powierzchnią pokoju. */
+function hitSurface(room, cam, u, v) {
+  const d = rayDir(cam, u, v), C = cam.C; let best = null;
+  room.pts.forEach((_, k) => {
+    const f = wallFrame(room.pts, k); const den = vdot(d, f.n); if (Math.abs(den) < 1e-9) return;
+    const t = vdot(vsub(f.o, C), f.n) / den; if (t <= 0) return;
+    const P = vadd(C, vscale(d, t)); const x = vdot(vsub(P, f.o), f.u), y = P[1];
+    if (x < -3 || x > f.len + 3 || y < -3 || y > room.H + 3) return;
+    if (!best || t < best.t) best = { surf: 'w' + k, x, y, t };
+  });
+  for (const [surf, yy] of [['floor', 0], ['ceil', room.H]]) {
+    if (Math.abs(d[1]) < 1e-9) continue; const t = (yy - C[1]) / d[1]; if (t <= 0) continue;
+    const P = vadd(C, vscale(d, t)); if (!pointInPoly(room.pts, P[0], P[2])) continue;
+    if (!best || t < best.t) best = { surf, x: P[0], y: P[2], t };
+  }
+  return best;
+}
+/** Nazwy ścian wg kierunku normalnej (tylna/lewa/prawa/przednia), z literami gdy się powtarzają. */
+function wallNames(pts) {
+  const base = pts.map((_, k) => { const n = wallFrame(pts, k).n; return Math.abs(n[2]) >= Math.abs(n[0]) ? (n[2] > 0 ? 'tylna' : 'przednia') : (n[0] > 0 ? 'lewa' : 'prawa'); });
+  const cnt = {}; base.forEach(b => cnt[b] = (cnt[b] || 0) + 1); const seen = {};
+  return base.map(b => { if (cnt[b] === 1) return b; seen[b] = (seen[b] || 0) + 1; return b + ' ' + String.fromCharCode(64 + seen[b]); });
+}
+function dist2seg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay; const l2 = dx * dx + dy * dy || 1; let t = ((px - ax) * dx + (py - ay) * dy) / l2; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/* ===================== RDZEŃ: stan, rzut, elementy, raport ===================== */
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const fmt = v => (v === undefined || v === null || isNaN(v)) ? '–' : r1(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastT; function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+function confirmBox(msg) { if (confirmBox.last === msg && Date.now() - confirmBox.t < 4000) { confirmBox.last = null; return true; } confirmBox.last = msg; confirmBox.t = Date.now(); toast(msg + ' Stuknij ponownie, aby potwierdzić.'); return false; }
+const COL = { ok: '#16a34a', bad: '#dc2626', fit: '#f59e0b', init: '#9ca3af' };
+const TYPES = {
+  okno: { name: 'Okno', kind: 'rect', color: '#60a5fa', w: 120, h: 140 },
+  drzwi: { name: 'Drzwi', kind: 'rect', color: '#b45309', w: 90, h: 205 },
+  otwor: { name: 'Otwór / wnęka', kind: 'rect', color: '#6b7280', w: 100, h: 100 },
+  grzejnik: { name: 'Grzejnik', kind: 'rect', color: '#f97316', w: 80, h: 60 },
+  wentylacja: { name: 'Kratka wentylacyjna', kind: 'rect', color: '#94a3b8', w: 14, h: 14 },
+  gniazdko: { name: 'Gniazdko', kind: 'point', color: '#ef4444', d: 8 },
+  wlacznik: { name: 'Włącznik', kind: 'point', color: '#a855f7', d: 8 },
+  odplyw: { name: 'Odpływ / kanalizacja', kind: 'point', color: '#0ea5e9', d: 11 },
+  woda: { name: 'Przyłącze wody', kind: 'point', color: '#06b6d4', d: 5 },
+  gaz: { name: 'Przyłącze gazu', kind: 'point', color: '#eab308', d: 5 },
+  rura: { name: 'Rura / pion', kind: 'point', color: '#78716c', d: 11 },
+  inne: { name: 'Inne', kind: 'rect', color: '#ec4899', w: 50, h: 50 },
+  punkt: { name: 'Punkt odniesienia', kind: 'point', color: '#111827', d: 3 },
+};
+const RECT = () => [{ x: 0, z: 0 }, { x: 400, z: 0 }, { x: 400, z: 350 }, { x: 0, z: 350 }];
+const DEFAULT = () => ({
+  v: 3, room: { name: '', H: 260, Hlocked: false, Hsrc: null, ortho: true, pts: RECT(), lens: {}, src: {} },
+  photos: [], elements: [], measures: [],
+  ui: { step: 'ar', showPhotos: false, showLabels: true, showCeil: true }
+});
+let S = DEFAULT(); const imgCache = {};
+Object.defineProperty(window, '__state', { get: () => S });
+let saveT; function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('pomiarAR.v3', JSON.stringify(S)); } catch (e) { } }, 300); }
+const N = () => S.room.pts.length;
+const edgeLen = k => { const a = S.room.pts[k], b = S.room.pts[(k + 1) % N()]; return Math.hypot(b.x - a.x, b.z - a.z); };
+const names = () => wallNames(S.room.pts);
+function surfName(surf) { if (surf === 'floor') return 'Podłoga'; if (surf === 'ceil') return 'Sufit'; const k = +surf.slice(1); return `Ściana ${k + 1} (${names()[k] || '?'})`; }
+function bounds() { const xs = S.room.pts.map(p => p.x), zs = S.room.pts.map(p => p.z); return { minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) }; }
+function surfDims(surf) { if (surf === 'floor' || surf === 'ceil') { const b = bounds(); return [b.maxx, b.maxz]; } return [edgeLen(+surf.slice(1)), S.room.H]; }
+const surfAxes = surf => (surf === 'floor' || surf === 'ceil') ? ['X rzutu (od lewej)', 'Y rzutu (od ściany 1)'] : ['od lewej', 'od podłogi'];
+function normalizeRoom() { if (polyArea(S.room.pts) < 0) S.room.pts.reverse(); const b = bounds(); if (Math.abs(b.minx) > 1e-6 || Math.abs(b.minz) > 1e-6) S.room.pts.forEach(p => { p.x = r1(p.x - b.minx); p.z = r1(p.z - b.minz); }); }
+function measuredStats() { const total = N() + 1; const done = Object.keys(S.room.lens).filter(k => +k < N()).length + (S.room.Hlocked ? 1 : 0); return { done, total }; }
+const srcLabel = s => s === 'ar' ? 'AR' : s === 'typed' ? '✓ miarka' : '';
+
+/* ---------- nawigacja ---------- */
+const STEP2SEC = { ar: 'step-ar', plan: 'step-plan', elements: 'step-elements', '3d': 'step-3d', report: 'step-report' };
+function go(step) {
+  S.ui.step = step;
+  document.querySelectorAll('.step').forEach(s => s.classList.toggle('on', s.id === STEP2SEC[step]));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
+  if (step !== '3d') stop3D();
+  if (step === '3d') { init3D($('c3d'), $('wrap3d')); build3D(); resetView(); start3D(); }
+  if (step === 'report') renderReport();
+  if (step === 'plan') { fillPlanFields(); renderPlan(); renderWallList(); }
+  if (step === 'elements') renderElemList();
+  if (step === 'ar') renderArSummary();
+  persist();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.step));
+$('goElems').onclick = () => go('elements'); $('go3d').onclick = () => go('3d'); $('go3d2').onclick = () => go('3d'); $('goReport').onclick = () => go('report');
+$('rName').addEventListener('input', () => { S.room.name = $('rName').value; $('hdrTitle').textContent = S.room.name ? 'Pomiar AR: ' + S.room.name : 'Pomiar AR'; persist(); });
+$('rH').addEventListener('change', () => { const v = +$('rH').value; if (v > 50) { S.room.H = v; S.room.Hlocked = true; S.room.Hsrc = 'typed'; rerender(); } });
+$('orthoChk').onchange = e => { S.room.ortho = e.target.checked; persist(); };
+$('presetRect').onclick = () => setPreset('rect'); $('presetL').onclick = () => setPreset('L');
+$('addVertex').onclick = () => { if (planSel?.kind === 'edge') addVertexOnEdge(planSel.k); else toast('Najpierw stuknij krawędź w rzucie'); };
+$('delVertex').onclick = () => { if (planSel?.kind === 'vertex') removeVertex(planSel.i); else toast('Najpierw stuknij narożnik w rzucie'); };
+function fillPlanFields() { $('rName').value = S.room.name; $('rH').value = S.room.H; $('orthoChk').checked = S.room.ortho; $('hdrTitle').textContent = S.room.name ? 'Pomiar AR: ' + S.room.name : 'Pomiar AR'; }
+function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(); }
+
+/* ---------- edycja obrysu ---------- */
+function setEdgeLength(k, L) {
+  const n = N(), a = S.room.pts[k], b = S.room.pts[(k + 1) % n]; const cur = Math.hypot(b.x - a.x, b.z - a.z) || 1; const dir = [(b.x - a.x) / cur, (b.z - a.z) / cur]; const delta = L - cur;
+  if (S.room.ortho) { const ref = dir[0] * b.x + dir[1] * b.z; S.room.pts.forEach(p => { if (dir[0] * p.x + dir[1] * p.z >= ref - 1e-6) { p.x += dir[0] * delta; p.z += dir[1] * delta; } }); }
+  else { b.x += dir[0] * delta; b.z += dir[1] * delta; }
+  S.room.lens[k] = L; normalizeRoom();
+}
+function remapAfterTopology(mapIdx) {
+  const nl = {}, ns = {}; for (const [k, v] of Object.entries(S.room.lens)) { const nk = mapIdx(+k); if (nk >= 0) { nl[nk] = v; ns[nk] = S.room.src[k]; } } S.room.lens = nl; S.room.src = ns;
+  S.elements.forEach(e => { if (e.surf[0] === 'w') { const nk = mapIdx(+e.surf.slice(1)); e.surf = 'w' + Math.max(0, nk); } });
+}
+function setPreset(kind) {
+  const b = bounds(); const W = Math.max(100, b.maxx), D = Math.max(100, b.maxz);
+  S.room.pts = kind === 'L' ? [{ x: 0, z: 0 }, { x: W, z: 0 }, { x: W, z: r1(D * 0.55) }, { x: r1(W * 0.6), z: r1(D * 0.55) }, { x: r1(W * 0.6), z: D }, { x: 0, z: D }] : [{ x: 0, z: 0 }, { x: W, z: 0 }, { x: W, z: D }, { x: 0, z: D }];
+  S.room.lens = {}; S.room.src = {}; S.elements.forEach(e => { if (e.surf[0] === 'w' && +e.surf.slice(1) >= N()) e.surf = 'w0'; });
+  planSel = null; rerender();
+}
+function addVertexOnEdge(k) {
+  const n = N(), a = S.room.pts[k], b = S.room.pts[(k + 1) % n]; S.room.pts.splice(k + 1, 0, { x: r1((a.x + b.x) / 2), z: r1((a.z + b.z) / 2) });
+  const lens = { ...S.room.lens }; delete lens[k]; S.room.lens = lens; remapAfterTopology(i => i > k ? i + 1 : i); planSel = { kind: 'vertex', i: k + 1 }; rerender();
+}
+function removeVertex(i) {
+  if (N() <= 3) { toast('Minimum 3 narożniki'); return; }
+  const prev = (i + N() - 1) % N(); const lens = { ...S.room.lens }; delete lens[prev]; delete lens[i]; S.room.lens = lens;
+  S.room.pts.splice(i, 1); remapAfterTopology(j => j === i ? -1 : j > i ? j - 1 : j); planSel = null; normalizeRoom(); rerender();
+}
+
+/* ---------- arkusz wymiaru ---------- */
+let lenTarget = null;
+function openLen(t) {
+  lenTarget = t;
+  if (t.kind === 'H') { $('lsTitle').textContent = 'Wysokość pomieszczenia'; $('lsInfo').textContent = S.room.Hlocked ? `Wymiar ${srcLabel(S.room.Hsrc)}: ${fmt(S.room.H)} cm. Wpisz wartość z miarki, aby poprawić.` : `Domyślna: ${fmt(S.room.H)} cm (brak pomiaru).`; $('lsVal').value = S.room.H; $('lsFree').style.display = S.room.Hlocked ? '' : 'none'; }
+  else { const k = t.k; const locked = S.room.lens[k] != null; $('lsTitle').textContent = `${surfName('w' + k)} – długość`; $('lsInfo').textContent = locked ? `Wymiar ${srcLabel(S.room.src[k])}: ${fmt(S.room.lens[k])} cm. Wpisz wartość z miarki, aby poprawić.` : `Obecnie ${fmt(edgeLen(k))} cm (brak pomiaru).`; $('lsVal').value = r1(locked ? S.room.lens[k] : edgeLen(k)); $('lsFree').style.display = locked ? '' : 'none'; }
+  $('lenSheet').classList.add('on'); setTimeout(() => { $('lsVal').focus(); $('lsVal').select(); }, 50);
+}
+$('lsApply').onclick = () => { const v = +$('lsVal').value; if (!(v > 1)) { toast('Podaj wymiar w cm'); return; } if (lenTarget.kind === 'H') { S.room.H = v; S.room.Hlocked = true; S.room.Hsrc = 'typed'; } else { setEdgeLength(lenTarget.k, v); S.room.src[lenTarget.k] = 'typed'; } $('lenSheet').classList.remove('on'); rerender(); toast('Wymiar zapisany ✓'); };
+$('lsFree').onclick = () => { if (lenTarget.kind === 'H') { S.room.Hlocked = false; S.room.Hsrc = null; } else { const l = { ...S.room.lens }; delete l[lenTarget.k]; S.room.lens = l; delete S.room.src[lenTarget.k]; } $('lenSheet').classList.remove('on'); rerender(); };
+$('lsCancel').onclick = () => $('lenSheet').classList.remove('on');
+$('lsVal').addEventListener('keydown', e => { if (e.key === 'Enter') $('lsApply').onclick(); });
+$('lenSheet').addEventListener('click', e => { if (e.target === $('lenSheet')) $('lenSheet').classList.remove('on'); });
+
+/* ---------- rzut 2D ---------- */
+const plan = $('plan'), pctx = plan.getContext('2d'), planWrap = $('planWrap');
+let planSel = null, planView = { s: 1, tx: 0, ty: 0 }, planDrag = null, planDown = null;
+function planSize() { const r = planWrap.getBoundingClientRect(); return { w: r.width, h: r.height }; }
+new ResizeObserver(() => { const { w, h } = planSize(); const dpr = devicePixelRatio || 1; plan.width = Math.round(w * dpr); plan.height = Math.round(h * dpr); pctx.setTransform(dpr, 0, 0, dpr, 0, 0); renderPlan(); }).observe(planWrap);
+const pScr = p => ({ x: p.x * planView.s + planView.tx, y: p.z * planView.s + planView.ty });
+const pImg = (x, y) => ({ x: (x - planView.tx) / planView.s, z: (y - planView.ty) / planView.s });
+function renderPlan() {
+  const { w, h } = planSize(); if (!w) return; const b = bounds(); const pw = Math.max(50, b.maxx - b.minx), ph = Math.max(50, b.maxz - b.minz);
+  planView.s = Math.min((w - 90) / pw, (h - 90) / ph); planView.tx = (w - pw * planView.s) / 2 - b.minx * planView.s; planView.ty = (h - ph * planView.s) / 2 - b.minz * planView.s;
+  pctx.clearRect(0, 0, w, h); pctx.fillStyle = '#f8f7f3'; pctx.fillRect(0, 0, w, h);
+  pctx.strokeStyle = '#e4e2da'; pctx.lineWidth = 1; pctx.beginPath();
+  for (let x = Math.floor(b.minx / 50) * 50 - 100; x < b.maxx + 150; x += 50) { const s = pScr({ x, z: 0 }); pctx.moveTo(s.x, 0); pctx.lineTo(s.x, h); }
+  for (let z = Math.floor(b.minz / 50) * 50 - 100; z < b.maxz + 150; z += 50) { const s = pScr({ x: 0, z }); pctx.moveTo(0, s.y); pctx.lineTo(w, s.y); }
+  pctx.stroke();
+  const pts = S.room.pts, sp = pts.map(pScr); const nm = names();
+  pctx.fillStyle = 'rgba(232,114,12,.08)'; pctx.beginPath(); sp.forEach((p, i) => i ? pctx.lineTo(p.x, p.y) : pctx.moveTo(p.x, p.y)); pctx.closePath(); pctx.fill();
+  S.elements.filter(e => e.surf === 'floor').forEach(e => { const T = TYPES[e.type] || TYPES.inne; const c = pScr({ x: e.x, z: e.y }); pctx.fillStyle = T.color; pctx.beginPath(); pctx.arc(c.x, c.y, 5, 0, 7); pctx.fill(); });
+  S.elements.filter(e => e.surf[0] === 'w' && (TYPES[e.type] || TYPES.inne).kind === 'rect').forEach(e => { const f = wallFrame(pts, +e.surf.slice(1)); const a = pScr({ x: f.o[0] + f.u[0] * e.x, z: f.o[2] + f.u[2] * e.x }), c = pScr({ x: f.o[0] + f.u[0] * (e.x + e.w), z: f.o[2] + f.u[2] * (e.x + e.w) }); pctx.strokeStyle = (TYPES[e.type] || TYPES.inne).color; pctx.lineWidth = 7; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke(); });
+  S.elements.filter(e => e.surf[0] === 'w' && (TYPES[e.type] || TYPES.inne).kind === 'point').forEach(e => { const f = wallFrame(pts, +e.surf.slice(1)); const a = pScr({ x: f.o[0] + f.u[0] * e.x, z: f.o[2] + f.u[2] * e.x }); pctx.fillStyle = (TYPES[e.type] || TYPES.inne).color; pctx.beginPath(); pctx.arc(a.x + f.n[0] * 6, a.y + f.n[2] * 6, 4, 0, 7); pctx.fill(); });
+  for (let k = 0; k < pts.length; k++) {
+    const a = sp[k], c = sp[(k + 1) % pts.length]; const locked = S.room.lens[k] != null; const sel = planSel?.kind === 'edge' && planSel.k === k;
+    pctx.strokeStyle = locked ? COL.ok : COL.bad; pctx.lineWidth = sel ? 6 : 3.5; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke();
+    const f = wallFrame(pts, k); const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+    planLabel(mx - f.n[0] * 16, my - f.n[2] * 16, `${locked ? (S.room.src[k] === 'typed' ? '✓ ' : 'AR ') : ''}${fmt(locked ? S.room.lens[k] : edgeLen(k))}`, locked ? COL.ok : COL.bad);
+    pctx.fillStyle = '#6b7280'; pctx.font = '10px system-ui'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText(`${k + 1} · ${nm[k]}`, mx + f.n[0] * 14, my + f.n[2] * 14);
+  }
+  sp.forEach((p, i) => { const sel = planSel?.kind === 'vertex' && planSel.i === i; pctx.beginPath(); pctx.arc(p.x, p.y, sel ? 11 : 8, 0, 7); pctx.fillStyle = sel ? COL.fit : '#111'; pctx.fill(); pctx.strokeStyle = '#fff'; pctx.lineWidth = 2; pctx.stroke(); pctx.fillStyle = '#fff'; pctx.font = 'bold 10px system-ui'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText(String(i + 1), p.x, p.y); });
+  const st = measuredStats(); planLabel(w - 70, 18, `H ${S.room.Hlocked ? (S.room.Hsrc === 'typed' ? '✓ ' : 'AR ') : ''}${fmt(S.room.H)}`, S.room.Hlocked ? COL.ok : COL.bad);
+  pctx.fillStyle = '#374151'; pctx.font = '11px system-ui'; pctx.textAlign = 'left'; pctx.textBaseline = 'middle'; pctx.fillText(`zmierzono ${st.done} / ${st.total}`, 10, 18); pctx.fillText('↑ ściana 1', 10, 34);
+  function planLabel(x, y, t, col) { pctx.font = 'bold 12px system-ui'; const tw = pctx.measureText(t).width + 10; pctx.fillStyle = '#fff'; pctx.strokeStyle = col; pctx.lineWidth = 1.5; pctx.beginPath(); pctx.roundRect(x - tw / 2, y - 9, tw, 18, 5); pctx.fill(); pctx.stroke(); pctx.fillStyle = col; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText(t, x, y + .5); }
+}
+function renderWallList() {
+  const L = $('wallList'); L.innerHTML = ''; const nm = names(); const st = measuredStats();
+  const hdr = document.createElement('div'); hdr.className = 'small muted'; hdr.style.marginBottom = '4px'; hdr.innerHTML = `Zmierzono <b>${st.done} / ${st.total}</b>. <span style="color:${COL.ok}">■</span> zmierzone (AR lub ✓ miarka) <span style="color:${COL.bad}">■</span> brak pomiaru`; L.appendChild(hdr);
+  const mk = (label, val, locked, src, onclick) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `<span class="c" style="background:${locked ? COL.ok : COL.bad}"></span><div class="t"><b></b><span>${locked ? 'zmierzone: ' + srcLabel(src) + ' – stuknij, aby poprawić' : 'brak pomiaru – stuknij, aby wpisać'}</span></div><b style="font-variant-numeric:tabular-nums">${fmt(val)} cm</b>`; el.querySelector('b').textContent = label; el.onclick = onclick; el.style.cursor = 'pointer'; L.appendChild(el); };
+  S.room.pts.forEach((_, k) => mk(`Ściana ${k + 1} (${nm[k]})`, S.room.lens[k] ?? edgeLen(k), S.room.lens[k] != null, S.room.src[k], () => openLen({ kind: 'edge', k })));
+  mk('Wysokość H', S.room.H, S.room.Hlocked, S.room.Hsrc, () => openLen({ kind: 'H' }));
+}
+plan.addEventListener('pointerdown', e => { plan.setPointerCapture(e.pointerId); const r = plan.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; planDown = { x, y, t: Date.now(), moved: false }; const sp = S.room.pts.map(pScr); let vi = -1, bd = 22; sp.forEach((p, i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; vi = i; } }); planDrag = vi >= 0 ? { i: vi } : null; });
+plan.addEventListener('pointermove', e => { if (!planDown) return; const r = plan.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; if (Math.hypot(x - planDown.x, y - planDown.y) > 5) planDown.moved = true; if (planDrag && planDown.moved) { const p = pImg(x, y); moveVertex(planDrag.i, Math.round(p.x), Math.round(p.z)); renderPlan(); } });
+function moveVertex(i, x, z) {
+  const pts = S.room.pts, n = pts.length, P = pts[i], prev = pts[(i + n - 1) % n], next = pts[(i + 1) % n];
+  if (S.room.ortho && n >= 4) { const vPrev = Math.abs(prev.x - P.x) < Math.abs(prev.z - P.z); const vNext = Math.abs(next.x - P.x) < Math.abs(next.z - P.z); if (vPrev) prev.x = x; else prev.z = z; if (vNext) next.x = x; else next.z = z; }
+  P.x = x; P.z = z;
+  const lens = { ...S.room.lens }; delete lens[i]; delete lens[(i + n - 1) % n]; if (S.room.ortho) { delete lens[(i + 1) % n]; delete lens[(i + n - 2) % n]; } S.room.lens = lens;
+}
+function planEnd(e) {
+  if (!planDown) return; const r = plan.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const d = planDown; planDown = null;
+  if (planDrag && d.moved) { planDrag = null; normalizeRoom(); rerender(); return; }
+  planDrag = null; if (d.moved) return;
+  const sp = S.room.pts.map(pScr); let vi = -1, bd = 22; sp.forEach((p, i) => { const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; vi = i; } });
+  if (vi >= 0) { planSel = { kind: 'vertex', i: vi }; renderPlan(); return; }
+  let ek = -1; bd = 18; sp.forEach((a, k) => { const c = sp[(k + 1) % sp.length]; const dd = dist2seg(x, y, a.x, a.y, c.x, c.y); if (dd < bd) { bd = dd; ek = k; } });
+  if (ek >= 0) { planSel = { kind: 'edge', k: ek }; renderPlan(); openLen({ kind: 'edge', k: ek }); return; }
+  if (Math.hypot(x - (planSize().w - 70), y - 18) < 40) { openLen({ kind: 'H' }); return; }
+  planSel = null; renderPlan();
+}
+plan.addEventListener('pointerup', planEnd); plan.addEventListener('pointercancel', planEnd);
+
+/* ---------- elementy ---------- */
+function fillTypeSelect(sel) { sel.innerHTML = Object.entries(TYPES).map(([k, T]) => `<option value="${k}">${T.name}</option>`).join(''); }
+fillTypeSelect($('fType')); fillTypeSelect($('arType'));
+function fillSurfSelect(sel, val) { const nm = names(); sel.innerHTML = S.room.pts.map((_, k) => `<option value="w${k}">Ściana ${k + 1} (${nm[k]})</option>`).join('') + '<option value="floor">Podłoga</option><option value="ceil">Sufit</option>'; if (val) sel.value = val; }
+$('btnManual').onclick = () => openForm(null, { type: 'gniazdko', surf: 'w0' });
+function renderElemList() {
+  const L = $('elemList'); L.innerHTML = ''; $('elCount').textContent = S.elements.length;
+  if (!S.elements.length) L.innerHTML = '<p class="muted small">Brak elementów. Zmierz je w AR (tryb 3) albo dodaj ręcznie.</p>';
+  S.elements.forEach(e => {
+    const T = TYPES[e.type] || TYPES.inne; const [pw] = surfDims(e.surf); const ax = surfAxes(e.surf); const el = document.createElement('div'); el.className = 'item';
+    const dims = T.kind === 'rect' ? `${fmt(e.w)}×${fmt(e.h)} · ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · od prawej ${fmt(pw - e.x - e.w)}` : `środek: ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · Ø${fmt(e.w)}`;
+    el.innerHTML = `<span class="c" style="background:${T.color}"></span><div class="t"><b></b><span>${esc(surfName(e.surf))} · ${dims}${e.fromAR ? ' · <b style="display:inline;color:#16a34a">AR</b>' : ''}</span></div><button class="btn sm">✎</button>`;
+    el.querySelector('b').textContent = e.name; el.querySelector('button').onclick = () => openForm(e); L.appendChild(el);
+  });
+}
+let formEl = null;
+function openForm(e, d) {
+  formEl = e; const src = e || d; const T = TYPES[src.type] || TYPES.inne;
+  $('fTitle').textContent = e ? 'Edytuj element' : 'Nowy element'; $('fType').value = src.type; fillSurfSelect($('fSurf'), src.surf);
+  $('fName').value = e ? e.name : `${T.name} ${S.elements.filter(x => x.type === src.type).length + 1}`;
+  $('fX').value = src.x ?? 0; $('fY').value = src.y ?? 0; $('fW').value = src.w ?? (T.kind === 'rect' ? T.w : T.d); $('fH').value = src.h ?? (T.kind === 'rect' ? T.h : T.d); $('fNote').value = e ? (e.note || '') : '';
+  $('fFromPhoto').textContent = e?.fromAR ? 'Zmierzone w AR – popraw wg miarki, jeśli trzeba.' : '';
+  $('fDel').style.display = e ? '' : 'none'; updateFormLabels(); $('sheet').classList.add('on');
+}
+function updateFormLabels() { const T = TYPES[$('fType').value] || TYPES.inne; const ax = surfAxes($('fSurf').value); $('fXl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[0] + ' [cm]'; $('fYl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[1] + ' [cm]'; $('fWl').textContent = T.kind === 'point' ? 'Średnica [cm]' : 'Szerokość [cm]'; $('fHbox').style.display = T.kind === 'point' ? 'none' : ''; }
+$('fType').onchange = () => { const T = TYPES[$('fType').value]; if (!formEl) { $('fW').value = T.kind === 'rect' ? T.w : T.d; $('fH').value = T.kind === 'rect' ? T.h : T.d; $('fName').value = `${T.name} ${S.elements.filter(x => x.type === $('fType').value).length + 1}`; } updateFormLabels(); };
+$('fSurf').onchange = updateFormLabels;
+$('fCancel').onclick = () => { $('sheet').classList.remove('on'); formEl = null; };
+$('fDel').onclick = () => { if (formEl) S.elements = S.elements.filter(x => x.id !== formEl.id); $('sheet').classList.remove('on'); formEl = null; persist(); renderElemList(); };
+$('fSave').onclick = () => {
+  const T = TYPES[$('fType').value];
+  const o = { type: $('fType').value, surf: $('fSurf').value, name: $('fName').value.trim() || T.name, x: +$('fX').value || 0, y: +$('fY').value || 0, w: +$('fW').value || 0, h: T.kind === 'point' ? (+$('fW').value || 0) : (+$('fH').value || 0), note: $('fNote').value.trim() };
+  if (formEl) Object.assign(formEl, o); else S.elements.push({ id: uid(), ...o });
+  $('sheet').classList.remove('on'); formEl = null; persist(); renderElemList(); toast('Zapisano');
+};
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('fCancel').onclick(); });
+
+/* ---------- 3D przełączniki ---------- */
+$('t3labels').onclick = e => { S.ui.showLabels = !S.ui.showLabels; e.target.classList.toggle('on', S.ui.showLabels); build3D(); persist(); };
+$('t3ceil').onclick = e => { S.ui.showCeil = !S.ui.showCeil; e.target.classList.toggle('on', S.ui.showCeil); build3D(); persist(); };
+$('t3reset').onclick = () => { build3D(null); resetView(); };
+
+/* ---------- raport, eksport ---------- */
+function elRows() { return S.elements.map(e => { const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; return { e, T, surf: e.surf, pw, ph, left: x0, right: pw - x1, bottom: y0, top: ph - y1 }; }); }
+function renderReport() {
+  const r = S.room, st = measuredStats(), nm = names();
+  $('reportHead').innerHTML = `<h2>${esc(r.name || 'Pomieszczenie')}</h2>
+    <p><span class="lbl">Wysokość H: <b>${fmt(r.H)}</b> cm ${r.Hlocked ? srcLabel(r.Hsrc) : '<span class="bad">(brak pomiaru)</span>'}</span><span class="lbl">Zmierzono: <b>${st.done}/${st.total}</b></span><span class="lbl">Elementów: ${S.elements.length}</span></p>
+    <div class="tblwrap"><table><thead><tr><th>Ściana</th><th class="num">długość [cm]</th><th>źródło</th></tr></thead><tbody>${r.pts.map((_, k) => `<tr><td>Ściana ${k + 1} (${nm[k]})</td><td class="num">${fmt(r.lens[k] ?? edgeLen(k))}</td><td class="${r.lens[k] != null ? 'ok' : 'bad'}">${r.lens[k] != null ? srcLabel(r.src[k]) : 'brak pomiaru'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted" style="margin-top:8px">Data: ${new Date().toLocaleString('pl-PL')}. Pomiar AR ma dokładność rzędu ±1–3 cm; wymiary krytyczne potwierdź miarką (klik w krawędź → wpisz).</p>`;
+  const B = $('reportBody'); B.innerHTML = ''; const rows = elRows(); const surfs = [...S.room.pts.map((_, k) => 'w' + k), 'floor', 'ceil'];
+  for (const s of surfs) {
+    const rr = rows.filter(x => x.surf === s); if (!rr.length) continue; const [pw, ph] = surfDims(s); const ax = surfAxes(s); const wall = s[0] === 'w';
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h2>${esc(surfName(s))} <span class="muted small">(${fmt(pw)} × ${fmt(ph)} cm)</span></h2><div class="tblwrap"><table><thead><tr><th>Element</th><th>Typ</th><th class="num">${ax[0]}</th><th class="num">od prawej</th><th class="num">${ax[1]}</th><th class="num">${wall ? 'od sufitu' : 'od przodu'}</th><th class="num">szer.</th><th class="num">wys./Ø</th><th>uwagi</th></tr></thead><tbody>${rr.map(x => `<tr><td>${esc(x.e.name)}</td><td>${x.T.name}</td><td class="num">${fmt(x.left)}</td><td class="num">${fmt(x.right)}</td><td class="num">${fmt(x.bottom)}</td><td class="num">${fmt(x.top)}</td><td class="num">${fmt(x.e.w)}</td><td class="num">${x.T.kind === 'rect' ? fmt(x.e.h) : 'Ø' + fmt(x.e.w)}</td><td>${esc(x.e.note || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    B.appendChild(card);
+  }
+  if (!rows.length) B.innerHTML = '<div class="card muted">Brak elementów.</div>';
+}
+function saveFile(filename, text, mime = 'text/plain') {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Pobieranie: ' + filename); }
+  catch (e) { $('tsTitle').textContent = filename; $('tsText').value = text; $('textSheet').classList.add('on'); }
+}
+async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg || 'Skopiowano'); } catch (e) { $('tsTitle').textContent = 'Skopiuj ręcznie'; $('tsText').value = t; $('textSheet').classList.add('on'); } }
+$('tsCopy').onclick = () => { const ta = $('tsText'); ta.select(); copyText(ta.value); }; $('tsClose').onclick = () => $('textSheet').classList.remove('on');
+const fname = ext => ((S.room.name || 'pomiar').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'pomiar') + '.' + ext;
+$('exCopy').onclick = () => copyText(reportText(), 'Raport skopiowany');
+$('exCSV').onclick = () => saveFile(fname('csv'), '\ufeff' + csvText(), 'text/csv');
+$('exJSON').onclick = () => saveFile(fname('json'), JSON.stringify(S), 'application/json');
+$('exOBJ').onclick = () => saveFile(fname('obj'), objText(), 'model/obj');
+$('exDXF').onclick = () => saveFile(fname('dxf'), dxfText(), 'application/dxf');
+$('btnSaveProj').onclick = () => saveFile(fname('json'), JSON.stringify(S), 'application/json');
+$('btnNewProj').onclick = () => { if (confirmBox('Zacząć nowy projekt? Niezapisane dane znikną.')) { S = DEFAULT(); arReset(); persist(); fillPlanFields(); go('ar'); } };
+$('inProj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || !d.room || d.v !== 3) throw 0; boot(d); toast('Projekt wczytany'); go('report'); } catch (err) { toast('To nie jest plik projektu tej aplikacji'); } };
+function boot(data) { if (data && data.room && data.v === 3) { S = Object.assign(DEFAULT(), data); S.ui = Object.assign(DEFAULT().ui, data.ui || {}); } fillPlanFields(); go(S.ui.step && STEP2SEC[S.ui.step] ? S.ui.step : 'ar'); }
+
+// Widok 3D pokoju (three.js): ściany z teksturą ze zdjęć, elementy, linie wymiarowe, kamery.
+
+
+
+let renderer, scene, camera, wrap, cv, roomGroup, dimGroup, running = false, selected = null;
+const orbit = { theta: 0.45, phi: 1.15, r: 900, target: new THREE.Vector3() };
+const raycaster = new THREE.Raycaster(); const pickables = []; const texCache = {};
+
+function init3D(canvas, wrapEl) {
+  if (renderer) return; cv = canvas; wrap = wrapEl;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b1f27);
+  camera = new THREE.PerspectiveCamera(50, 1, 1, 30000);
+  new ResizeObserver(resize).observe(wrap); bindControls();
+}
+function resize() { const r = wrap.getBoundingClientRect(); if (!renderer || !r.width) return; renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+function bbox() { const xs = S.room.pts.map(p => p.x), zs = S.room.pts.map(p => p.z); return { W: Math.max(...xs), D: Math.max(...zs), H: S.room.H }; }
+function resetView() { resize(); const { W, D, H } = bbox(); orbit.target.set(W / 2, H / 2, D / 2); orbit.theta = 0.45; orbit.phi = 1.15; orbit.r = Math.max(W, D, H) * 1.55 * Math.max(1, 1.15 / (camera?.aspect || 1)); }
+function start3D() { if (running) return; running = true; loop(); }
+function stop3D() { running = false; }
+function loop() { if (!running) return; updateCam(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+function updateCam() { const t = orbit.target, r = orbit.r; camera.position.set(t.x + r * Math.sin(orbit.phi) * Math.sin(orbit.theta), t.y + r * Math.cos(orbit.phi), t.z + r * Math.sin(orbit.phi) * Math.cos(orbit.theta)); camera.lookAt(t); }
+
+const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
+function flipped(f) { return vdot(vcross(f.u, f.v), f.n) < 0; }
+function polyGeom(surf, pts, off) {
+  const pos = [], idx = []; pts.forEach(([x, y]) => pos.push(...surfToWorld(S.room, surf, x, y, off)));
+  for (let i = 1; i < pts.length - 1; i++) idx.push(0, i, i + 1); if (flipped(surfFrame(S.room, surf))) idx.reverse();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+function wallGeom(k, photo) {
+  const surf = 'w' + k; const [pw, ph] = surfDims(surf); const Nn = 24; const pos = [], uv = [], idx = []; const cam = photo && withR(photo.cam);
+  for (let j = 0; j <= Nn; j++) for (let i = 0; i <= Nn; i++) {
+    const x = pw * i / Nn, y = ph * j / Nn; const w = surfToWorld(S.room, surf, x, y, 0); pos.push(...w);
+    if (cam) { const q = project(cam, w); const u = q.z > 1 ? Math.max(0, Math.min(1, q.x / photo.w)) : 0, v = q.z > 1 ? 1 - Math.max(0, Math.min(1, q.y / photo.h)) : 0; uv.push(u, v); } else uv.push(i / Nn, j / Nn);
+  }
+  for (let j = 0; j < Nn; j++) for (let i = 0; i < Nn; i++) { const a = j * (Nn + 1) + i, b = a + 1, c = a + Nn + 1, d = c + 1; idx.push(a, b, d, a, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+function bestPhotoFor(k) {
+  const surf = 'w' + k; const f = wallFrame(S.room.pts, k); const [pw, ph] = surfDims(surf); let best = null;
+  for (const p of S.photos) {
+    if (!p.cam || !imgCache[p.id]) continue; const cam = withR(p.cam);
+    if (vdot(f.n, vsub(cam.C, f.o)) <= 0) continue; let ok = 0, tot = 0;
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { tot++; const q = project(cam, surfToWorld(S.room, surf, pw * (i + .5) / 5, ph * (j + .5) / 5)); if (q.z > 5 && q.x >= 0 && q.x <= p.w && q.y >= 0 && q.y <= p.h) ok++; }
+    const score = ok / tot; if (score > 0.2 && (!best || score > best.score)) best = { p, score };
+  }
+  return best?.p || null;
+}
+function textureFor(p) { if (texCache[p.id]) return texCache[p.id]; const t = new THREE.Texture(imgCache[p.id]); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; texCache[p.id] = t; return t; }
+function makeLabel(text, bg = 'rgba(255,255,255,.95)', fg = '#111', hcm = 14) {
+  const c2 = document.createElement('canvas'); const c = c2.getContext('2d'); c.font = 'bold 28px system-ui'; const tw = c.measureText(text).width;
+  c2.width = Math.ceil(tw + 28); c2.height = 44; c.font = 'bold 28px system-ui'; c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, c2.width, c2.height, 10); c.fill(); c.fillStyle = fg; c.textBaseline = 'middle'; c.fillText(text, 14, 23);
+  const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  s.scale.set(c2.width / 44 * hcm, hcm, 1); s.renderOrder = 10; return s;
+}
+function lines(segs, color, opacity = 1) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(segs.flat(), 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
+function gridSegs() { // siatka 50 cm przycięta do obrysu
+  const pts = S.room.pts, { W, D } = bbox(), out = [];
+  const cuts = (fixed, isX) => { const t = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; const a1 = isX ? a.x : a.z, b1 = isX ? b.x : b.z, a2 = isX ? a.z : a.x, b2 = isX ? b.z : b.x; if ((a1 > fixed) !== (b1 > fixed)) t.push(a2 + (fixed - a1) / (b1 - a1) * (b2 - a2)); } return t.sort((p, q) => p - q); };
+  for (let x = 50; x < W; x += 50) { const t = cuts(x, true); for (let i = 0; i + 1 < t.length; i += 2) out.push([x, 0.3, t[i]], [x, 0.3, t[i + 1]]); }
+  for (let z = 50; z < D; z += 50) { const t = cuts(z, false); for (let i = 0; i + 1 < t.length; i += 2) out.push([t[i], 0.3, z], [t[i + 1], 0.3, z]); }
+  return out;
+}
+function build3D(sel) {
+  if (!scene) return; if (sel !== undefined) selected = sel;
+  if (roomGroup) { scene.remove(roomGroup); roomGroup.traverse(o => o.geometry?.dispose?.()); } if (dimGroup) { scene.remove(dimGroup); dimGroup = null; }
+  roomGroup = new THREE.Group(); pickables.length = 0; const room = S.room, n = room.pts.length, H = room.H;
+  // ściany
+  for (let k = 0; k < n; k++) { const ph = S.ui.showPhotos ? bestPhotoFor(k) : null; const mat = ph ? new THREE.MeshBasicMaterial({ map: textureFor(ph), side: THREE.FrontSide }) : new THREE.MeshBasicMaterial({ color: k % 2 ? 0xd9d3c6 : 0xe6e1d6, side: THREE.FrontSide }); roomGroup.add(new THREE.Mesh(wallGeom(k, ph), mat)); }
+  // podłoga / sufit
+  const tris = earClip(room.pts);
+  for (const [surf, col] of [['floor', 0xb9a888], ['ceil', 0xf0eee8]]) {
+    if (surf === 'ceil' && !S.ui.showCeil) continue; const pos = [], idx = [];
+    room.pts.forEach(p => pos.push(...surfToWorld(room, surf, p.x, p.z, 0))); tris.forEach(t => idx.push(...t)); if (surf === 'floor') idx.reverse();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); roomGroup.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, side: THREE.FrontSide })));
+  }
+  roomGroup.add(lines(gridSegs(), 0x000000, 0.18));
+  // krawędzie: zielone = wpisany wymiar, czerwone = brak
+  const ok = [], bad = [];
+  for (let k = 0; k < n; k++) { const a = room.pts[k], b = room.pts[(k + 1) % n]; const arr = room.lens[k] != null ? ok : bad; arr.push([a.x, 0, a.z], [b.x, 0, b.z], [a.x, H, a.z], [b.x, H, b.z]); (room.Hlocked ? ok : bad).push([a.x, 0, a.z], [a.x, H, a.z]); }
+  if (ok.length) { const l = lines(ok, 0x16a34a); l.material.linewidth = 2; roomGroup.add(l); } if (bad.length) roomGroup.add(lines(bad, 0xdc2626));
+  if (S.ui.showLabels) {
+    for (let k = 0; k < n; k++) { const a = room.pts[k], b = room.pts[(k + 1) % n]; const locked = room.lens[k] != null; const L = locked ? room.lens[k] : Math.hypot(b.x - a.x, b.z - a.z); const lb = makeLabel(`${k + 1}: ${locked ? '✓ ' : ''}${fmt(L)}`, locked ? 'rgba(22,163,74,.92)' : 'rgba(220,38,38,.92)', '#fff'); const f = wallFrame(room.pts, k); const mid = surfToWorld(room, 'w' + k, f.len / 2, H + 10, 0); lb.position.copy(V3(mid)); roomGroup.add(lb); }
+    const lh = makeLabel(`H ${room.Hlocked ? '✓ ' : ''}${fmt(H)}`, room.Hlocked ? 'rgba(22,163,74,.92)' : 'rgba(220,38,38,.92)', '#fff'); lh.position.set(room.pts[0].x, H / 2, room.pts[0].z - 10); roomGroup.add(lh);
+  }
+  // kamery zdjęć
+  S.photos.forEach((p, i) => { if (!p.cam) return; const C = V3(p.cam.C); const m = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 })); m.position.copy(C); roomGroup.add(m); const R = qToR(p.cam.q); const d = V3(R[2]).multiplyScalar(40); roomGroup.add(lines([p.cam.C, [C.x + d.x, C.y + d.y, C.z + d.z]], 0xfacc15)); if (S.ui.showLabels) { const lb = makeLabel('Zdj. ' + (i + 1), 'rgba(250,204,21,.9)', '#111', 10); lb.position.copy(C).add(new THREE.Vector3(0, 14, 0)); roomGroup.add(lb); } });
+  // elementy
+  S.elements.forEach(e => {
+    const T = TYPES[e.type] || TYPES.inne; let pts;
+    if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(2, e.w / 2); for (let i = 0; i < 24; i++) pts.push([e.x + r * Math.cos(i / 24 * 6.2832), e.y + r * Math.sin(i / 24 * 6.2832)]); }
+    const mesh = new THREE.Mesh(polyGeom(e.surf, pts, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.color), side: THREE.DoubleSide, transparent: true, opacity: selected === e.id ? 1 : 0.8 })); mesh.userData.elId = e.id; roomGroup.add(mesh); pickables.push(mesh);
+    const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => V3(surfToWorld(S.room, e.surf, x, y, 1.5)))), new THREE.LineBasicMaterial({ color: selected === e.id ? 0xffff00 : 0x111111 })); roomGroup.add(edge);
+    if (S.ui.showLabels) { const cx = T.kind === 'rect' ? e.x + e.w / 2 : e.x, cy = T.kind === 'rect' ? e.y + e.h / 2 : e.y; const lb = makeLabel(e.name, 'rgba(255,255,255,.92)', '#111', 11); lb.position.copy(V3(surfToWorld(S.room, e.surf, cx, cy, 6))); roomGroup.add(lb); }
+  });
+  scene.add(roomGroup); showDims(S.elements.find(x => x.id === selected));
+}
+function showDims(e) {
+  const info = $('info3d'); if (!e) { info.style.display = 'none'; return; }
+  const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const ax = surfAxes(e.surf); const wall = e.surf[0] === 'w';
+  const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; const xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
+  dimGroup = new THREE.Group();
+  [[[x0, yc], [0, yc], x0], [[x1, yc], [pw, yc], pw - x1], [[xc, y0], [xc, 0], y0], [[xc, y1], [xc, ph], ph - y1]].forEach(([a, b, val]) => {
+    dimGroup.add(lines([surfToWorld(S.room, e.surf, a[0], a[1], 3), surfToWorld(S.room, e.surf, b[0], b[1], 3)], 0xfacc15));
+    const lb = makeLabel(fmt(val) + ' cm', 'rgba(250,204,21,.95)', '#111', 12); lb.position.copy(V3(surfToWorld(S.room, e.surf, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 6))); dimGroup.add(lb);
+  });
+  scene.add(dimGroup); info.style.display = 'block';
+  info.innerHTML = `<b></b><span>${esc(surfName(e.surf))} · ${ax[0]} <b style="display:inline">${fmt(x0)}</b> · od prawej <b style="display:inline">${fmt(pw - x1)}</b> · ${ax[1]} <b style="display:inline">${fmt(y0)}</b> · ${wall ? 'od sufitu' : 'od przodu'} <b style="display:inline">${fmt(ph - y1)}</b>${T.kind === 'rect' ? ` · ${fmt(e.w)}×${fmt(e.h)} cm` : ` · Ø${fmt(e.w)} cm`}</span>${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ''}`;
+  info.querySelector('b').textContent = e.name;
+}
+function bindControls() {
+  const P = new Map(); let g = null, down = null;
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) { down = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; g = { mode: e.button === 2 ? 'pan' : 'rot', x: e.clientX, y: e.clientY }; } else if (P.size === 2) { const [a, b] = [...P.values()]; g = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), r0: orbit.r, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; down = null; } });
+  cv.addEventListener('pointermove', e => {
+    if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+    if (g.mode === 'rot' && P.size === 1) { orbit.theta -= (e.clientX - g.x) * 0.006; orbit.phi = Math.max(0.05, Math.min(Math.PI - 0.05, orbit.phi - (e.clientY - g.y) * 0.006)); g.x = e.clientX; g.y = e.clientY; }
+    else if (g.mode === 'pan' && P.size === 1) { pan(e.clientX - g.x, e.clientY - g.y); g.x = e.clientX; g.y = e.clientY; }
+    else if (g.mode === 'pinch' && P.size === 2) { const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); orbit.r = Math.max(50, Math.min(30000, g.r0 * g.d0 / d)); const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; pan(mid.x - g.mid.x, mid.y - g.mid.y); g.mid = mid; }
+  });
+  function pan(dx, dy) { const k = orbit.r * 0.0016; const right = new THREE.Vector3(); camera.getWorldDirection(right); right.cross(camera.up).normalize(); orbit.target.addScaledVector(right, -dx * k).addScaledVector(camera.up, dy * k); }
+  const end = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size === 0) { if (down && !down.moved && Date.now() - down.t < 500) pick(e); g = null; down = null; } else if (P.size === 1) { const [a] = [...P.values()]; g = { mode: 'rot', x: a.x, y: a.y }; } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('wheel', e => { e.preventDefault(); orbit.r = Math.max(50, Math.min(30000, orbit.r * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  function pick(e) { const r = cv.getBoundingClientRect(); raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); const hit = raycaster.intersectObjects(pickables, false)[0]; build3D(hit ? hit.object.userData.elId : null); }
+}
+
+// Eksport: raport tekstowy, CSV, OBJ (bryła), DXF (rzut + widoki ścian).
+
+
+const wallLen = k => S.room.lens[k] ?? edgeLen(k);
+
+function reportText() {
+  const r = S.room, st = measuredStats(), nm = names();
+  const L = [`POMIAR: ${r.name || 'pomieszczenie'}`, `Wysokość H: ${fmt(r.H)} cm${r.Hlocked ? '' : ' (BRAK POMIARU – z dopasowania)'}`, `Zmierzono ${st.done}/${st.total} wymiarów`, ''];
+  L.push('ŚCIANY (rzut, zgodnie z ruchem wskazówek zegara od narożnika 1):');
+  r.pts.forEach((_, k) => L.push(`- Ściana ${k + 1} (${nm[k]}): ${fmt(wallLen(k))} cm${r.lens[k] != null ? '' : ' (brak pomiaru)'}`)); L.push('');
+  const rows = elRows(); const surfs = [...r.pts.map((_, k) => 'w' + k), 'floor', 'ceil'];
+  for (const s of surfs) {
+    const rr = rows.filter(x => x.surf === s); if (!rr.length) continue; const [pw, ph] = surfDims(s); const ax = surfAxes(s); const wall = s[0] === 'w';
+    L.push(`${surfName(s).toUpperCase()} (${fmt(pw)} × ${fmt(ph)} cm)`);
+    rr.forEach(x => L.push(`- ${x.e.name} [${x.T.name}]: ${ax[0]} ${fmt(x.left)}, od prawej ${fmt(x.right)}, ${ax[1]} ${fmt(x.bottom)}, ${wall ? 'od sufitu' : 'od przodu'} ${fmt(x.top)}; ${x.T.kind === 'rect' ? `${fmt(x.e.w)} × ${fmt(x.e.h)}` : `Ø ${fmt(x.e.w)}, środek ${fmt(x.e.x)} / ${fmt(x.e.y)}`} cm${x.e.note ? ' – ' + x.e.note : ''}`));
+    L.push('');
+  }
+  if (S.measures.length) { L.push('POMIARY ODLEGŁOŚCI'); S.measures.forEach(m => L.push(`- ${m.name} (${surfName(m.surf)}): ${fmt(m.len)} cm`)); }
+  return L.join('\n');
+}
+function csvText() {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const H = ['element', 'typ', 'sciana', 'od_lewej_cm', 'od_prawej_cm', 'od_podlogi_cm', 'od_sufitu_cm', 'szerokosc_cm', 'wysokosc_lub_srednica_cm', 'uwagi'];
+  const rows = elRows().map(x => [x.e.name, x.T.name, surfName(x.surf), r1(x.left), r1(x.right), r1(x.bottom), r1(x.top), r1(x.e.w), r1(x.T.kind === 'rect' ? x.e.h : x.e.w), x.e.note || ''].map(q).join(';'));
+  const walls = S.room.pts.map((_, k) => [`Ściana ${k + 1}`, 'sciana', names()[k], r1(wallLen(k)), '', '', '', '', r1(S.room.H), S.room.lens[k] != null ? 'wpisany' : 'brak pomiaru'].map(q).join(';'));
+  return [H.join(';'), ...walls, ...rows].join('\r\n');
+}
+function objText() {
+  const L = ['# Pomiar pomieszczenia – jednostki: cm, Y w gore', 'o Pokoj']; let n = 0; const room = S.room;
+  const addPoly = (name, surf, pts, off = 0, tris = null) => { L.push('g ' + name.replace(/\s+/g, '_')); pts.forEach(([x, y]) => { const w = surfToWorld(room, surf, x, y, off); L.push(`v ${r1(w[0])} ${r1(w[1])} ${r1(w[2])}`); }); if (tris) tris.forEach(t => L.push('f ' + t.map(i => n + i + 1).join(' '))); else L.push('f ' + pts.map((_, i) => n + i + 1).join(' ')); n += pts.length; };
+  room.pts.forEach((_, k) => { const [pw, ph] = surfDims('w' + k); addPoly('Sciana_' + (k + 1), 'w' + k, [[0, 0], [pw, 0], [pw, ph], [0, ph]]); });
+  const tris = earClip(room.pts); const fl = room.pts.map(p => [p.x, p.z]);
+  addPoly('Podloga', 'floor', fl, 0, tris.map(t => [t[0], t[2], t[1]])); addPoly('Sufit', 'ceil', fl, 0, tris);
+  S.elements.forEach(e => { const T = TYPES[e.type] || TYPES.inne; let pts; if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(1, e.w / 2); for (let i = 0; i < 16; i++) pts.push([e.x + r * Math.cos(i / 16 * 6.2832), e.y + r * Math.sin(i / 16 * 6.2832)]); } addPoly(e.name, e.surf, pts, 1); });
+  return L.join('\n');
+}
+/** DXF (ASCII, R12): rzut z wymiarami ścian u góry, pod nim widoki kolejnych ścian z elementami. */
+function dxfText() {
+  const room = S.room, n = room.pts.length, H = room.H, nm = names(); const E = [];
+  const num = v => String(r1(v));
+  const line = (l, x1, y1, x2, y2) => E.push('0', 'LINE', '8', l, '10', num(x1), '20', num(y1), '30', '0', '11', num(x2), '21', num(y2), '31', '0');
+  const text = (l, x, y, h, s, align) => { E.push('0', 'TEXT', '8', l, '10', num(x), '20', num(y), '30', '0', '40', String(h), '1', String(s)); if (align) E.push('72', '1', '11', num(x), '21', num(y), '31', '0'); };
+  const circ = (l, x, y, r) => E.push('0', 'CIRCLE', '8', l, '10', num(x), '20', num(y), '30', '0', '40', num(r));
+  const rect = (l, x, y, w, h) => { line(l, x, y, x + w, y); line(l, x + w, y, x + w, y + h); line(l, x + w, y + h, x, y + h); line(l, x, y + h, x, y); };
+  const lay = (locked) => locked ? 'WYMIARY' : 'WYMIARY_BRAK';
+  // --- rzut: DXF ma Y w górę, rzut ma z w dół → y = -z
+  const P = room.pts.map(p => ({ x: p.x, y: -p.z }));
+  for (let k = 0; k < n; k++) {
+    const a = P[k], b = P[(k + 1) % n]; line('SCIANY', a.x, a.y, b.x, b.y);
+    const f = wallFrame(room.pts, k); const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; const nx = f.n[0], ny = -f.n[2]; // normalna do środka w układzie DXF
+    text(lay(room.lens[k] != null), mx + nx * 14, my + ny * 14, 8, `${k + 1}: ${fmt(wallLen(k))}${room.lens[k] != null ? '' : ' ?'}`, true);
+    text('OPISY', mx - nx * 14, my - ny * 14, 6, nm[k], true);
+  }
+  // elementy w rzucie
+  S.elements.forEach(e => {
+    const T = TYPES[e.type] || TYPES.inne;
+    if (e.surf === 'floor' || e.surf === 'ceil') { if (T.kind === 'rect') rect('ELEMENTY', e.x, -(e.y + e.h), e.w, e.h); else circ('ELEMENTY', e.x, -e.y, Math.max(1, e.w / 2)); text('OPISY', e.x + 3, -e.y + 3, 4, e.name); return; }
+    const f = wallFrame(room.pts, +e.surf.slice(1)); const a = [f.o[0] + f.u[0] * e.x, -(f.o[2] + f.u[2] * e.x)], b = [f.o[0] + f.u[0] * (e.x + e.w), -(f.o[2] + f.u[2] * (e.x + e.w))]; const nx = f.n[0] * 6, ny = -f.n[2] * 6;
+    if (T.kind === 'rect') { line('OTWORY', a[0] + nx, a[1] + ny, b[0] + nx, b[1] + ny); line('OTWORY', a[0], a[1], a[0] + nx, a[1] + ny); line('OTWORY', b[0], b[1], b[0] + nx, b[1] + ny); text('OPISY', (a[0] + b[0]) / 2 + nx * 1.8, (a[1] + b[1]) / 2 + ny * 1.8, 4, `${e.name} ${fmt(e.w)}x${fmt(e.h)} h=${fmt(e.y)}`, true); }
+    else { circ('ELEMENTY', a[0] + nx, a[1] + ny, 3); text('OPISY', a[0] + nx * 2, a[1] + ny * 2, 3.5, `${e.name} h=${fmt(e.y)}`, true); }
+  });
+  const minY = Math.min(...P.map(p => p.y)); const maxX = Math.max(...P.map(p => p.x));
+  text('OPISY', 0, 20, 12, `${room.name || 'Pomieszczenie'} – rzut, H=${fmt(H)}${room.Hlocked ? '' : ' ?'} cm`);
+  // --- widoki ścian pod rzutem
+  let x0 = 0, y0 = minY - 60 - H; const gap = 40; let rowMaxX = 0;
+  for (let k = 0; k < n; k++) {
+    const L = wallLen(k); if (x0 > 0 && x0 + L > Math.max(maxX, 800)) { x0 = 0; y0 -= H + 90; }
+    rect('SCIANY', x0, y0, L, H);
+    text('OPISY', x0, y0 + H + 8, 8, `Sciana ${k + 1} (${nm[k]}) ${fmt(L)} x ${fmt(H)} cm`);
+    text(lay(room.lens[k] != null), x0 + L / 2, y0 - 14, 7, fmt(L) + (room.lens[k] != null ? '' : ' ?'), true);
+    text(lay(room.Hlocked), x0 - 10, y0 + H / 2, 7, fmt(H) + (room.Hlocked ? '' : ' ?'), true);
+    S.elements.filter(e => e.surf === 'w' + k).forEach(e => {
+      const T = TYPES[e.type] || TYPES.inne;
+      if (T.kind === 'rect') { rect('ELEMENTY', x0 + e.x, y0 + e.y, e.w, e.h); text('OPISY', x0 + e.x + 2, y0 + e.y + e.h / 2, 4.5, `${e.name} ${fmt(e.w)}x${fmt(e.h)}`); text('WYMIARY', x0 + e.x + 2, y0 + e.y - 7, 4, `od lewej ${fmt(e.x)}, od podlogi ${fmt(e.y)}`); }
+      else { circ('ELEMENTY', x0 + e.x, y0 + e.y, Math.max(1, e.w / 2)); text('OPISY', x0 + e.x + e.w / 2 + 2, y0 + e.y, 4, `${e.name} (${fmt(e.x)} / ${fmt(e.y)})`); }
+    });
+    x0 += L + gap; rowMaxX = Math.max(rowMaxX, x0);
+  }
+  const layer = (name, color) => ['0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS'];
+  return ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '5', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '6', ...layer('SCIANY', 7), ...layer('OTWORY', 4), ...layer('ELEMENTY', 1), ...layer('OPISY', 8), ...layer('WYMIARY', 3), ...layer('WYMIARY_BRAK', 1), '0', 'ENDTAB', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'ENTITIES', ...E, '0', 'ENDSEC', '0', 'EOF'].join('\n');
+}
+
+/* ===================== POMIAR AR (WebXR: immersive-ar + hit-test) ===================== */
+let arRenderer = null, arScene, arCamera, arSession = null, hitSource = null, reticle, arGroup, lastHit = null, arMode = 'corners', arSupported = false;
+const AR = { corners: [], floorY: null, ceilY: null, closed: false, pending: [], origin: null, rot: null, elems: 0 };
+function arReset() { AR.corners = []; AR.floorY = null; AR.ceilY = null; AR.closed = false; AR.pending = []; AR.origin = null; AR.rot = null; AR.elems = 0; arMode = 'corners'; }
+
+async function checkAR() {
+  const st = $('arStatus'), btn = $('btnStartAR');
+  if (!window.isSecureContext) { st.innerHTML = '<b>Strona nie jest otwarta przez https</b> – AR wymaga bezpiecznego połączenia (hosting z https, np. Netlify/GitHub Pages).'; return; }
+  if (!navigator.xr) { st.innerHTML = '<b>Brak WebXR w tej przeglądarce.</b> Otwórz stronę w Chrome na Androidzie (iPhone nie obsługuje WebXR AR).'; return; }
+  let ok = false; try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) { }
+  if (!ok) { st.innerHTML = '<b>AR niedostępne na tym urządzeniu.</b> Potrzebny Android z zainstalowanym „Google Play Services for AR” (ARCore) i Chrome. Rzut możesz narysować i wpisać ręcznie.'; return; }
+  arSupported = true; st.innerHTML = '<span class="ok">✓ AR dostępne.</span> Stuknij „Rozpocznij pomiar AR”, zezwól na dostęp do aparatu i powoli omieć telefonem podłogę.'; btn.disabled = false;
+}
+$('btnStartAR').onclick = () => startAR();
+document.querySelectorAll('#arTop .chip[data-m]').forEach(b => b.onclick = () => setArMode(b.dataset.m));
+$('arExit').onclick = () => { if (arSession) arSession.end(); };
+$('arAdd').onclick = () => arAddPoint();
+$('arUndo').onclick = () => arUndo();
+$('arClose').onclick = () => arCloseOutline();
+['arTop', 'arBottom'].forEach(id => $(id).addEventListener('beforexrselect', e => e.preventDefault()));
+
+async function startAR() {
+  if (!navigator.xr) return;
+  try {
+    arSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'local-floor'], domOverlay: { root: $('arOverlay') } });
+  } catch (e) { toast('Nie udało się uruchomić AR: ' + (e.message || e)); return; }
+  if (!arRenderer) {
+    arRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); arRenderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); arRenderer.setSize(innerWidth, innerHeight); arRenderer.xr.enabled = true;
+    arScene = new THREE.Scene(); arCamera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 50);
+    reticle = new THREE.Mesh(new THREE.RingGeometry(0.035, 0.05, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })); reticle.matrixAutoUpdate = false; reticle.visible = false; arScene.add(reticle);
+    arGroup = new THREE.Group(); arScene.add(arGroup);
+  }
+  let refType = 'local-floor'; try { await arSession.requestReferenceSpace('local-floor'); } catch (e) { refType = 'local'; }
+  arRenderer.xr.setReferenceSpaceType(refType);
+  try { await arRenderer.xr.setSession(arSession); } catch (e) { toast('Błąd sesji AR: ' + (e.message || e)); try { arSession.end(); } catch (_) { } return; }
+  try { const viewer = await arSession.requestReferenceSpace('viewer'); hitSource = await arSession.requestHitTestSource({ space: viewer }); } catch (e) { toast('Brak hit-test: ' + (e.message || e)); }
+  arSession.addEventListener('select', () => arAddPoint());
+  arSession.addEventListener('end', onArEnd);
+  if (!AR.closed) { arReset(); }
+  $('arOverlay').classList.add('on'); setArMode(AR.closed ? 'elements' : 'corners'); rebuildArGraphics();
+  arRenderer.setAnimationLoop(onArFrame);
+}
+function onArEnd() {
+  arRenderer.setAnimationLoop(null); $('arOverlay').classList.remove('on'); arSession = null; hitSource = null; lastHit = null;
+  persist(); renderArSummary(); if (AR.closed) go('plan'); else toast('Pomiar przerwany – obrys nie został zamknięty.');
+}
+function onArFrame(t, frame) {
+  if (frame && hitSource) {
+    const ref = arRenderer.xr.getReferenceSpace(); const hits = frame.getHitTestResults(hitSource);
+    if (hits.length) { const pose = hits[0].getPose(ref); if (pose) { reticle.visible = true; reticle.matrix.fromArray(pose.transform.matrix); const p = pose.transform.position; lastHit = { x: p.x, y: p.y, z: p.z }; } }
+    else { reticle.visible = false; lastHit = null; }
+  }
+  updateArLive(); arRenderer.render(arScene, arCamera);
+}
+function setArMode(m) {
+  if (m === 'elements' && !AR.closed) { toast('Najpierw zamknij obrys pokoju.'); return; }
+  arMode = m; document.querySelectorAll('#arTop .chip[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('arTypeRow').style.display = m === 'elements' ? '' : 'none'; $('arClose').style.display = m === 'corners' && !AR.closed ? '' : 'none'; AR.pending = [];
+  const hints = {
+    corners: AR.closed ? 'Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy.' : `Nakieruj celownik dokładnie w <b>narożnik podłogi nr ${AR.corners.length + 1}</b> (styk dwóch ścian z podłogą) i stuknij Dodaj. Zacznij od lewego narożnika głównej ściany i idź zgodnie z ruchem wskazówek zegara.`,
+    height: 'Nakieruj celownik na <b>styk ściany z sufitem</b> (lub sufit) i stuknij Dodaj – zmierzę wysokość od podłogi.',
+    elements: 'Wybierz typ. <b>Gniazdko / odpływ / rura</b>: celuj w środek i stuknij raz. <b>Okno / drzwi / otwór</b>: stuknij dwa przeciwległe narożniki.'
+  };
+  $('arHint').innerHTML = hints[m]; rebuildArGraphics();
+}
+/* ---- przekształcenie AR (metry) -> pokój (cm): początek w narożniku 1, ściana 1 wzdłuż +x ---- */
+function toRoom(p) { const dx = p.x - AR.origin.x, dz = p.z - AR.origin.z; const c = AR.rot.c, s = AR.rot.s; const z = (-s * dx + c * dz) * 100; return { x: (c * dx + s * dz) * 100, z: AR.rot.flip ? -z : z, y: (p.y - AR.floorY) * 100 }; }
+function rectify(pts) { // dopasowanie do kątów prostych (ściana 1 już wzdłuż x)
+  let P = pts.map(p => ({ ...p })); const axisOf = (a, b) => Math.abs(b.x - a.x) >= Math.abs(b.z - a.z) ? 'h' : 'v';
+  for (let guard = 0; guard < 20; guard++) { const n = P.length; if (n < 4) return null; let merged = false; for (let k = 0; k < n; k++) { if (axisOf(P[k], P[(k + 1) % n]) === axisOf(P[(k + 1) % n], P[(k + 2) % n])) { P.splice((k + 1) % n, 1); merged = true; break; } } if (!merged) break; }
+  const n = P.length; if (n % 2 || n < 4) return null;
+  const out = P.map(p => ({ ...p }));
+  for (let k = 0; k < n; k++) { const a = P[k], b = P[(k + 1) % n]; if (axisOf(a, b) === 'h') { const z = (a.z + b.z) / 2; out[k].z = z; out[(k + 1) % n].z = z; } else { const x = (a.x + b.x) / 2; out[k].x = x; out[(k + 1) % n].x = x; } }
+  return out;
+}
+let lastAddT = 0;
+function arAddPoint() {
+  if (Date.now() - lastAddT < 400) return; lastAddT = Date.now();
+  if (!lastHit) { toast('Brak powierzchni pod celownikiem – przesuń telefon, aż celownik będzie zielony.'); return; }
+  const p = { ...lastHit };
+  if (arMode === 'corners') {
+    if (AR.closed) { toast('Obrys już zamknięty. Wybierz tryb 2 lub 3.'); return; }
+    if (AR.corners.length && Math.hypot(p.x - AR.corners.at(-1).x, p.z - AR.corners.at(-1).z) < 0.15) { toast('Za blisko poprzedniego narożnika.'); return; }
+    AR.corners.push(p); AR.floorY = AR.corners.reduce((a, c) => a + c.y, 0) / AR.corners.length;
+    setArMode('corners'); if (navigator.vibrate) navigator.vibrate(30);
+  } else if (arMode === 'height') {
+    const h = (p.y - AR.floorY) * 100; if (h < 150 || h > 500) { toast(`Zmierzono ${fmt(h)} cm – to nie wygląda na sufit. Celuj w styk ściany z sufitem.`); return; }
+    AR.ceilY = p.y; S.room.H = r1(h); S.room.Hlocked = true; S.room.Hsrc = 'ar'; toast(`Wysokość: ${fmt(h)} cm ✓`); if (navigator.vibrate) navigator.vibrate(30); rebuildArGraphics(); persist();
+  } else if (arMode === 'elements') {
+    const T = TYPES[$('arType').value]; AR.pending.push(p);
+    if (T.kind === 'point' || AR.pending.length === 2) { arFinishElement(T); AR.pending = []; }
+    else { $('arHint').innerHTML = `<b>${T.name}</b>: teraz stuknij <b>przeciwległy</b> narożnik.`; }
+    if (navigator.vibrate) navigator.vibrate(30); rebuildArGraphics();
+  }
+}
+function arUndo() {
+  if (arMode === 'corners' && !AR.closed) { AR.corners.pop(); setArMode('corners'); }
+  else if (arMode === 'height') { AR.ceilY = null; S.room.Hlocked = false; S.room.Hsrc = null; rebuildArGraphics(); toast('Wysokość usunięta'); }
+  else if (arMode === 'elements') { if (AR.pending.length) { AR.pending = []; setArMode('elements'); } else { const i = S.elements.map(e => !!e.fromAR).lastIndexOf(true); if (i >= 0) { S.elements.splice(i, 1); toast('Usunięto ostatni element'); rebuildArGraphics(); persist(); } } }
+}
+function arCloseOutline() {
+  if (AR.corners.length < 3) { toast('Potrzeba min. 3 narożników.'); return; }
+  const c0 = AR.corners[0], c1 = AR.corners[1]; const dx = c1.x - c0.x, dz = c1.z - c0.z; const L = Math.hypot(dx, dz) || 1;
+  AR.origin = { x: c0.x, z: c0.z }; AR.rot = { c: dx / L, s: dz / L };
+  let pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; });
+  if (polyArea(pts) < 0) { // użytkownik szedł w drugą stronę – odbij oś z, zachowując ścianę 1 wzdłuż x
+    AR.rot.flip = true; pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; });
+  }
+  if (S.room.ortho) { const r = rectify(pts); if (r) pts = r; else toast('Nie udało się wyrównać do kątów prostych – zostawiam obrys surowy.'); }
+  S.room.pts = pts.map(p => ({ x: r1(p.x), z: r1(p.z) })); normalizeRoom();
+  S.room.lens = {}; S.room.src = {}; S.room.pts.forEach((_, k) => { S.room.lens[k] = r1(edgeLen(k)); S.room.src[k] = 'ar'; });
+  AR.closed = true; persist(); toast(`Obrys zamknięty: ${S.room.pts.length} ścian ✓`); setArMode('height');
+}
+function arFinishElement(T) {
+  const pts = AR.pending.map(toRoom); const room = S.room; let best = null;
+  const c = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, z: (pts[0].z + pts[1].z) / 2, y: (pts[0].y + pts[1].y) / 2 } : pts[0];
+  room.pts.forEach((_, k) => { const f = wallFrame(room.pts, k); const rel = [c.x - f.o[0], 0, c.z - f.o[2]]; const along = vdot(rel, f.u); const dist = Math.abs(vdot(rel, f.n)); if (along > -20 && along < f.len + 20 && (!best || dist < best.dist)) best = { k, dist, f }; });
+  let surf, xs, ys;
+  if (best && best.dist < 40 && !(c.y < 15 && pointInPoly(room.pts, c.x, c.z) && best.dist > 15)) { surf = 'w' + best.k; xs = pts.map(p => vdot([p.x - best.f.o[0], 0, p.z - best.f.o[2]], best.f.u)); ys = pts.map(p => p.y); }
+  else if (c.y > room.H - 25 && room.Hlocked) { surf = 'ceil'; xs = pts.map(p => p.x); ys = pts.map(p => p.z); }
+  else { surf = 'floor'; xs = pts.map(p => p.x); ys = pts.map(p => p.z); }
+  let e;
+  if (T.kind === 'point') e = { x: r1(xs[0]), y: r1(ys[0]), w: T.d, h: T.d }; else e = { x: r1(Math.min(...xs)), y: r1(Math.min(...ys)), w: r1(Math.abs(xs[0] - xs[1])), h: r1(Math.abs(ys[0] - ys[1])) };
+  const type = $('arType').value; const name = `${T.name} ${S.elements.filter(x => x.type === type).length + 1}`;
+  S.elements.push({ id: uid(), type, surf, name, note: '', fromAR: true, ...e }); AR.elems++; persist();
+  toast(`${name} → ${surfName(surf)}: ${surfAxes(surf)[0]} ${fmt(e.x)}, ${surfAxes(surf)[1]} ${fmt(e.y)}`); setArMode('elements');
+}
+/* ---- grafika w AR ---- */
+function arLabel(text, color = '#111', bg = 'rgba(255,255,255,.95)') {
+  const c2 = document.createElement('canvas'); const c = c2.getContext('2d'); c.font = 'bold 40px system-ui'; const tw = c.measureText(text).width; c2.width = Math.ceil(tw + 36); c2.height = 60;
+  c.font = 'bold 40px system-ui'; c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, c2.width, c2.height, 14); c.fill(); c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(text, 18, 31);
+  const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); const h = 0.07; s.scale.set(c2.width / 60 * h, h, 1); s.renderOrder = 5; return s;
+}
+function arLine(a, b, color, dashed) { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]); const m = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 0.05, gapSize: 0.03 }) : new THREE.LineBasicMaterial({ color }); const l = new THREE.Line(g, m); if (dashed) l.computeLineDistances(); l.renderOrder = 4; m.depthTest = false; return l; }
+function arDot(p, color, r = 0.02) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false })); m.position.set(p.x, p.y, p.z); m.renderOrder = 6; return m; }
+let previewLine = null, previewLabel = null;
+function rebuildArGraphics() {
+  if (!arGroup) return; while (arGroup.children.length) { const o = arGroup.children.pop(); o.geometry?.dispose?.(); }
+  previewLine = null; previewLabel = null;
+  const cs = AR.corners; const y = (AR.floorY ?? 0) + 0.005;
+  cs.forEach((p, i) => { arGroup.add(arDot({ x: p.x, y, z: p.z }, 0xf59e0b)); const lb = arLabel(String(i + 1), '#fff', 'rgba(232,114,12,.95)'); lb.position.set(p.x, y + 0.12, p.z); arGroup.add(lb); });
+  const segs = cs.length - 1 + (AR.closed ? 1 : 0);
+  for (let i = 0; i < segs; i++) { const a = cs[i], b = cs[(i + 1) % cs.length]; arGroup.add(arLine({ x: a.x, y, z: a.z }, { x: b.x, y, z: b.z }, 0x16a34a)); const lb = arLabel(fmt(Math.hypot(b.x - a.x, b.z - a.z) * 100) + ' cm', '#166534'); lb.position.set((a.x + b.x) / 2, y + 0.05, (a.z + b.z) / 2); arGroup.add(lb); }
+  if (!AR.closed && cs.length >= 2) arGroup.add(arLine({ x: cs.at(-1).x, y, z: cs.at(-1).z }, { x: cs[0].x, y, z: cs[0].z }, 0x9ca3af, true));
+  if (AR.closed && AR.ceilY != null) { cs.forEach(p => arGroup.add(arLine({ x: p.x, y, z: p.z }, { x: p.x, y: AR.ceilY, z: p.z }, 0x16a34a))); for (let i = 0; i < cs.length; i++) { const a = cs[i], b = cs[(i + 1) % cs.length]; arGroup.add(arLine({ x: a.x, y: AR.ceilY, z: a.z }, { x: b.x, y: AR.ceilY, z: b.z }, 0x16a34a)); } const lb = arLabel('H ' + fmt(S.room.H) + ' cm', '#166534'); lb.position.set(cs[0].x, (y + AR.ceilY) / 2, cs[0].z); arGroup.add(lb); }
+  AR.pending.forEach(p => arGroup.add(arDot(p, 0xffffff, 0.015)));
+  // elementy z AR (odtworzone ze współrzędnych pokoju)
+  if (AR.closed && AR.origin) S.elements.filter(e => e.fromAR).forEach(e => { const T = TYPES[e.type] || TYPES.inne; const cx = T.kind === 'rect' ? e.x + e.w / 2 : e.x, cy = T.kind === 'rect' ? e.y + e.h / 2 : e.y; const w = fromRoom(surfToWorld(S.room, e.surf, cx, cy, 1)); arGroup.add(arDot(w, new THREE.Color(T.color).getHex(), 0.018)); const lb = arLabel(e.name, '#111'); lb.position.set(w.x, w.y + 0.08, w.z); arGroup.add(lb); });
+}
+function fromRoom(w) { // cm pokoju -> metry AR
+  let x = w[0] / 100, z = w[2] / 100; if (AR.rot.flip) z = -z; const c = AR.rot.c, s = AR.rot.s;
+  return { x: AR.origin.x + c * x - s * z, y: AR.floorY + w[1] / 100, z: AR.origin.z + s * x + c * z };
+}
+function updateArLive() {
+  const live = $('arLive'), cross = $('arCross'); cross.className = lastHit ? 'good' : 'bad';
+  if (!lastHit) { live.textContent = 'szukam powierzchni…'; return; }
+  if (arMode === 'corners' && !AR.closed && AR.corners.length) {
+    const a = AR.corners.at(-1); const d = Math.hypot(lastHit.x - a.x, lastHit.z - a.z) * 100; live.textContent = `ściana ${AR.corners.length}: ${fmt(d)} cm`;
+    const y = AR.floorY + 0.005;
+    if (!previewLine) { previewLine = arLine({ x: a.x, y, z: a.z }, { x: lastHit.x, y, z: lastHit.z }, 0xfacc15); arGroup.add(previewLine); }
+    previewLine.geometry.setFromPoints([new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(lastHit.x, y, lastHit.z)]);
+  } else if (arMode === 'height') live.textContent = AR.floorY == null ? '—' : `wysokość: ${fmt((lastHit.y - AR.floorY) * 100)} cm`;
+  else if (arMode === 'elements' && AR.origin) { const q = toRoom(lastHit); live.textContent = `x ${fmt(q.x)} · y ${fmt(q.z)} · wys. ${fmt(q.y)} cm`; }
+  else live.textContent = AR.corners.length ? '' : 'celuj w pierwszy narożnik';
+}
+function renderArSummary() {
+  const el = $('arSummary'); const st = measuredStats();
+  el.innerHTML = AR.closed || Object.values(S.room.src).includes('ar') ? `<h3>Ostatni pomiar</h3><p>Ścian: <b>${N()}</b> · zmierzono <b>${st.done}/${st.total}</b> wymiarów · elementów: <b>${S.elements.length}</b></p><div class="row"><button class="btn sec" id="arGoPlan">Rzut →</button><button class="btn" id="arAgain">Dodaj elementy w AR</button></div>` : '<h3>Ostatni pomiar</h3><p class="muted small">Brak. Po pomiarze zobaczysz tu podsumowanie. Rzut możesz też narysować ręcznie w zakładce „Rzut”.</p>';
+  const a = $('arGoPlan'); if (a) a.onclick = () => go('plan'); const b = $('arAgain'); if (b) b.onclick = () => { if (!arSupported) { toast('AR niedostępne'); return; } if (!AR.closed) { toast('Brak obrysu z tej sesji – zacznij nowy pomiar AR.'); return; } startAR(); };
+}
+
+/* ---------- start ---------- */
+(function init() {
+  let d = null; try { const ls = localStorage.getItem('pomiarAR.v3'); if (ls) d = JSON.parse(ls); } catch (e) { }
+  boot(d); checkAR();
+})();
+window.__ar = { AR, arAddPoint, arCloseOutline, setArMode, setHit: v => { lastHit = v; }, toRoom: p => toRoom(p) };
+
+</script>
+</body>
+</html>
