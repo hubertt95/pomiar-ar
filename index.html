@@ -84,8 +84,8 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <ol style="margin:0;padding-left:18px" class="small">
         <li><b>Narożniki</b>: celownik w styk dwóch ścian z podłogą, stuknij ekran. Idź dookoła zgodnie z ruchem wskazówek zegara, zaczynając od lewego narożnika głównej ściany. Po pierwszym punkcie apka zna poziom podłogi, więc kolejne narożniki wskazujesz nawet tam, gdzie AR „nie widzi” podłogi (celownik pomarańczowy).</li>
         <li><b>Zamknij obrys</b> – od tej chwili ściany są znane jako płaszczyzny: celując w ścianę nie czekasz na jej wykrycie przez AR.</li>
-        <li><b>Wysokość</b>: celownik w styk ściany z sufitem, stuknij.</li>
-        <li><b>Elementy</b>: wybierz typ, celuj w gniazdko (1 stuknięcie) albo w dwa przeciwległe narożniki okna/drzwi (2 stuknięcia) – nawet wysoko, bo liczymy przecięcie ze ścianą modelu.</li>
+        <li><b>Wysokość</b> (2 stuknięcia): podłoga u podstawy ściany, potem styk tej ściany z sufitem. Liczone od podłogi w tym miejscu – niezależnie od dryfu szkieletu.</li>
+        <li><b>Elementy</b>: najpierw stuknij podłogę u podstawy ściany (najlepiej w jej narożniku) – ściana zostaje „przyłożona” do rzeczywistości. Potem celuj w gniazdko (1 stuknięcie) albo dwa przeciwległe narożniki okna/drzwi. Odpływy: celuj w podłogę. Kolejna ściana → „📍 Inna ściana”.</li>
         <li><b>Zakończ</b> → Rzut: <span style="color:#f59e0b">pomarańczowe</span> = pomiar AR (bryła orientacyjna), stuknij ścianę lub element i wpisz wymiar z miarki → <span style="color:#16a34a">zielony</span>. Potem Model 3D, Raport, DXF.</li>
       </ol>
     </div>
@@ -179,6 +179,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <button class="btn sm" id="arUndo">↶ Cofnij</button>
       <button class="btn pri big" id="arAdd">＋ Dodaj punkt</button>
       <button class="btn sm" id="arClose">Zamknij obrys</button>
+      <button class="btn sm" id="arWall" style="display:none">📍 Inna ściana</button>
     </div>
   </div>
 </div>
@@ -904,7 +905,16 @@ let lastHitResult = null;   // XRHitTestResult z bieżącej klatki
 let viewPose = null;        // {o:[x,y,z], d:[dx,dy,dz]} – pozycja i kierunek aparatu
 let pendingAnchor = null;   // {corner} – kotwica do utworzenia w następnej klatce
 const AR = { corners: [], floorY: null, ceilY: null, closed: false, pending: [], origin: null, rot: null };
-function arReset() { AR.corners = []; AR.floorY = null; AR.ceilY = null; AR.closed = false; AR.pending = []; AR.origin = null; AR.rot = null; arMode = 'corners'; target = null; }
+let work = null;        // aktywna ściana robocza: {o:[x,y,z] punkt bazowy na podłodze, u:[..] kierunek wzdłuż ściany, n:[..] normalna (do aparatu), k, along0}
+let heightBase = null;  // punkt bazowy pomiaru wysokości {o, n}
+const FLOOR_TYPES = ['odplyw'];
+function arReset() { AR.corners = []; AR.floorY = null; AR.ceilY = null; AR.closed = false; AR.pending = []; AR.origin = null; AR.rot = null; arMode = 'corners'; target = null; work = null; heightBase = null; }
+const horiz = d => { const v = [d[0], 0, d[2]]; const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; };
+function rayPlane(o, n) { // przecięcie promienia widzenia z płaszczyzną pionową (o, n)
+  if (!viewPose) return null; const { o: c, d } = viewPose; const den = vdot(d, n); if (Math.abs(den) < 1e-6) return null;
+  const tt = vdot(vsub(o, c), n) / den; if (tt < 0.1 || tt > 15) return null; return { x: c[0] + d[0] * tt, y: c[1] + d[1] * tt, z: c[2] + d[2] * tt, kind: 'plane', t: tt };
+}
+function floorTarget(surface) { if (surface && (AR.floorY == null || Math.abs(surface.y - AR.floorY) < 0.25)) return surface; return rayFloor(); }
 
 async function checkAR() {
   const st = $('arStatus'), btn = $('btnStartAR');
@@ -920,6 +930,7 @@ $('arExit').onclick = () => { if (arSession) arSession.end(); };
 $('arAdd').onclick = () => arAddPoint();
 $('arUndo').onclick = () => arUndo();
 $('arClose').onclick = () => arCloseOutline();
+$('arWall').onclick = () => { work = null; AR.pending = []; setArMode('elements'); toast('Stuknij podłogę u podstawy nowej ściany.'); };
 ['arTop', 'arBottom'].forEach(id => $(id).addEventListener('beforexrselect', e => e.preventDefault()));
 
 async function startAR() {
@@ -988,10 +999,12 @@ function chooseTarget(surface) {
     if (surface && (AR.floorY == null || Math.abs(surface.y - AR.floorY) < 0.12)) return surface;
     return rayFloor() || (surface && AR.floorY == null ? surface : null);
   }
-  if (arMode === 'height') return rayWalls() || (surface && AR.floorY != null && surface.y - AR.floorY > 1.5 ? surface : null);
-  const w = rayWalls(), f = rayFloor(); const cands = [w, f].filter(Boolean).sort((p, q) => p.t - q.t);
-  if (cands.length) return cands[0];
-  return surface || null;
+  if (arMode === 'height') return heightBase ? rayPlane(heightBase.o, heightBase.n) : floorTarget(surface);
+  // elementy
+  const T = TYPES[$('arType').value] || TYPES.inne;
+  if (FLOOR_TYPES.includes($('arType').value)) return floorTarget(surface);
+  if (!work) return floorTarget(surface);
+  return rayPlane(work.o, work.n);
 }
 function updateReticle() {
   reticleRing.visible = false; reticleDot.visible = false; const cross = $('arCross');
@@ -1003,16 +1016,24 @@ function updateReticle() {
 /* ---------- tryby ---------- */
 function setArMode(m) {
   if (m === 'elements' && !AR.closed) { toast('Najpierw zamknij obrys pokoju.'); return; }
-  if (m === 'height' && AR.corners.length < 2) { toast('Najpierw wskaż min. 2 narożniki (albo zamknij obrys).'); return; }
   arMode = m; document.querySelectorAll('#arTop .chip[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-  $('arTypeRow').style.display = m === 'elements' ? '' : 'none'; $('arClose').style.display = m === 'corners' && !AR.closed ? '' : 'none'; AR.pending = [];
-  const hints = {
-    corners: AR.closed ? 'Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy.' : AR.corners.length ? `Celownik w <b>narożnik podłogi nr ${AR.corners.length + 1}</b> i stuknij ekran. Pomarańczowy celownik = punkt na znanym poziomie podłogi (nie trzeba czekać na AR).` : 'Celownik w <b>pierwszy narożnik podłogi</b> (lewy narożnik głównej ściany) i stuknij ekran. Czekaj na <b>zielony</b> celownik – AR musi raz rozpoznać podłogę.',
-    height: 'Celownik w <b>styk ściany z sufitem</b> i stuknij ekran. Punkt liczony na płaszczyźnie ściany modelu (pomarańczowy celownik).',
-    elements: 'Wybierz typ. <b>Gniazdko / odpływ / rura</b>: celuj w środek, stuknij raz. <b>Okno / drzwi / otwór</b>: dwa przeciwległe narożniki. Celownik pomarańczowy = na ścianie modelu, zielony = na podłodze.'
-  };
-  $('arHint').innerHTML = hints[m]; rebuildArGraphics();
+  $('arTypeRow').style.display = m === 'elements' ? '' : 'none'; $('arClose').style.display = m === 'corners' && !AR.closed ? '' : 'none'; $('arWall').style.display = m === 'elements' && work ? '' : 'none'; AR.pending = [];
+  if (m !== 'height') heightBase = null;
+  arHint();
+  rebuildArGraphics();
 }
+function arHint() {
+  let h;
+  if (arMode === 'corners') h = AR.closed ? 'Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy.' : AR.corners.length ? `Celownik w <b>narożnik podłogi nr ${AR.corners.length + 1}</b> i stuknij ekran. Pomarańczowy celownik = punkt na znanym poziomie podłogi.` : 'Celownik w <b>pierwszy narożnik podłogi</b> (lewy narożnik głównej ściany) i stuknij ekran. Czekaj na <b>zielony</b> celownik – AR musi raz rozpoznać podłogę.';
+  else if (arMode === 'height') h = heightBase ? '<b>Krok 2:</b> unieś telefon i celuj w <b>styk tej samej ściany z sufitem</b>, stuknij.' : '<b>Krok 1:</b> celownik w <b>podłogę u podstawy ściany</b> (zielony) i stuknij.';
+  else { const T = TYPES[$('arType').value] || TYPES.inne; const fl = FLOOR_TYPES.includes($('arType').value);
+    if (fl) h = `<b>${T.name}</b>: celuj w środek na podłodze i stuknij.`;
+    else if (!work) h = `<b>Krok 1:</b> celownik w <b>podłogę u podstawy ściany</b>, na której jest ${T.name.toLowerCase()} (najlepiej w jej narożniku), stuknij. Ściana zostanie dopasowana do rzeczywistości.`;
+    else if (T.kind === 'point') h = `<b>${surfName('w' + work.k)}</b> ustawiona. Celuj w <b>${T.name.toLowerCase()}</b> i stuknij. Inna ściana → „📍 Inna ściana”.`;
+    else h = AR.pending.length ? `<b>${T.name}</b>: teraz stuknij <b>przeciwległy</b> narożnik.` : `<b>${surfName('w' + work.k)}</b> ustawiona. Stuknij <b>dwa przeciwległe narożniki</b> (${T.name.toLowerCase()}).`; }
+  $('arHint').innerHTML = h;
+}
+$('arType').onchange = () => { AR.pending = []; arHint(); };
 function toRoom(p) { const dx = p.x - AR.origin.x, dz = p.z - AR.origin.z; const c = AR.rot.c, s = AR.rot.s; const z = (-s * dx + c * dz) * 100; return { x: (c * dx + s * dz) * 100, z: AR.rot.flip ? -z : z, y: (p.y - AR.floorY) * 100 }; }
 function fromRoom(w) { let x = w[0] / 100, z = w[2] / 100; if (AR.rot.flip) z = -z; const c = AR.rot.c, s = AR.rot.s; return { x: AR.origin.x + c * x - s * z, y: AR.floorY + w[1] / 100, z: AR.origin.z + s * x + c * z }; }
 function rectify(pts) { // dopasowanie do kątów prostych (ściana 1 już wzdłuż x)
@@ -1035,19 +1056,53 @@ function arAddPoint() {
     if (anchorsOK) { if (lastHitResult && target.kind === 'surface' && lastHitResult.createAnchor) { lastHitResult.createAnchor().then(a => { c.anchor = a; }).catch(() => { pendingAnchor = { corner: c }; }); } else pendingAnchor = { corner: c }; }
     setArMode('corners'); if (navigator.vibrate) navigator.vibrate(30);
   } else if (arMode === 'height') {
-    const h = (p.y - AR.floorY) * 100; if (h < 150 || h > 500) { toast(`Zmierzono ${fmt(h)} cm – to nie wygląda na sufit. Celuj w styk ściany z sufitem.`); return; }
-    AR.ceilY = p.y; S.room.H = r1(h); S.room.Hlocked = true; S.room.Hsrc = 'ar'; toast(`Wysokość: ${fmt(h)} cm (AR)`); if (navigator.vibrate) navigator.vibrate(30); rebuildArGraphics(); persist();
+    if (!heightBase) { if (!viewPose) return; heightBase = { o: [p.x, p.y, p.z], n: horiz(vscale(viewPose.d, -1)) }; arHint(); rebuildArGraphics(); if (navigator.vibrate) navigator.vibrate(30); return; }
+    const h = (p.y - heightBase.o[1]) * 100; if (h < 150 || h > 500) { toast(`Zmierzono ${fmt(h)} cm – to nie wygląda na sufit. Celuj w styk ściany z sufitem.`); return; }
+    AR.ceilY = AR.floorY + h / 100; S.room.H = r1(h); S.room.Hlocked = true; S.room.Hsrc = 'ar'; heightBase = null; toast(`Wysokość: ${fmt(h)} cm (AR)`); if (navigator.vibrate) navigator.vibrate(30); arHint(); rebuildArGraphics(); persist();
   } else if (arMode === 'elements') {
-    const T = TYPES[$('arType').value]; AR.pending.push({ ...p, kind: target.kind, wallK: target.wallK });
-    if (T.kind === 'point' || AR.pending.length === 2) { arFinishElement(T); AR.pending = []; }
-    else $('arHint').innerHTML = `<b>${T.name}</b>: teraz stuknij <b>przeciwległy</b> narożnik.`;
-    if (navigator.vibrate) navigator.vibrate(30); rebuildArGraphics();
+    const type = $('arType').value; const T = TYPES[type];
+    if (FLOOR_TYPES.includes(type)) { if (AR.pending.some(q => q.kind !== 'floor')) AR.pending = []; AR.pending.push({ ...p, kind: 'floor' }); if (T.kind === 'point' || AR.pending.length === 2) { arFinishFloorElement(T); AR.pending = []; } if (navigator.vibrate) navigator.vibrate(30); rebuildArGraphics(); return; }
+    if (!work) { if (!viewPose) return; setWork(p); if (navigator.vibrate) navigator.vibrate(30); return; }
+    if (AR.pending.some(q => q.kind === 'floor')) AR.pending = []; AR.pending.push({ ...p, kind: 'plane' }); if (navigator.vibrate) navigator.vibrate(30);
+    if (T.kind === 'point' || AR.pending.length === 2) { arFinishWallElement(T); AR.pending = []; }
+    arHint(); rebuildArGraphics();
   }
 }
+/** Ściana robocza: płaszczyzna pionowa przez punkt na podłodze, kierunek z najbliższej ściany modelu. */
+function setWork(p) {
+  const q = toRoom(p); const room = S.room; let best = null;
+  const toCam0 = horiz(vscale(viewPose.d, -1)); const a0 = fromRoom([0, 0, 0]);
+  room.pts.forEach((_, k) => { const f = wallFrame(room.pts, k); const rel = [q.x - f.o[0], 0, q.z - f.o[2]]; const along = vdot(rel, f.u); const dist = Math.abs(vdot(rel, f.n));
+    const nb = fromRoom([f.n[0], 0, f.n[2]]); const nAR = horiz([nb.x - a0.x, 0, nb.z - a0.z]); const facing = Math.max(0, vdot(nAR, toCam0)); // ściana, na którą patrzymy
+    const score = dist + Math.max(0, -along, along - f.len) + (1 - facing) * 120; if (!best || score < best.score) best = { k, dist, along, f, score }; });
+  const k = best ? best.k : 0; const f = best ? best.f : wallFrame(room.pts, 0);
+  // kierunek ściany w układzie AR
+  const a = fromRoom([0, 0, 0]), b = fromRoom([f.u[0], 0, f.u[2]]); let u = horiz([b.x - a.x, 0, b.z - a.z]);
+  const toCam = horiz(vscale(viewPose.d, -1)); let n = [-u[2], 0, u[0]]; if (vdot(n, toCam) < 0) n = vscale(n, -1);
+  if (Math.abs(vdot(n, toCam)) < 0.5) { n = toCam; u = [n[2], 0, -n[0]]; } // patrzymy pod dużym kątem – płaszczyzna prostopadła do widoku
+  let along0 = best ? best.along : 0; if (best && Math.abs(best.along) < 0.35 * 100) along0 = 0; else if (best && Math.abs(best.along - f.len) < 35) along0 = f.len;
+  along0 = Math.max(0, Math.min(f.len, along0));
+  work = { o: [p.x, p.y, p.z], u, n, k, along0, len: f.len }; $('arWall').style.display = ''; toast(`${surfName('w' + k)} ustawiona – celuj w element.`); arHint(); rebuildArGraphics();
+}
+function arFinishWallElement(T) {
+  const pts = AR.pending.map(q => ({ along: work.along0 + vdot(vsub([q.x, q.y, q.z], work.o), work.u) * 100, h: (q.y - work.o[1]) * 100, raw: [q.x, q.y, q.z] }));
+  let e; if (T.kind === 'point') e = { x: r1(pts[0].along), y: r1(pts[0].h), w: T.d, h: T.d }; else e = { x: r1(Math.min(pts[0].along, pts[1].along)), y: r1(Math.min(pts[0].h, pts[1].h)), w: r1(Math.abs(pts[0].along - pts[1].along)), h: r1(Math.abs(pts[0].h - pts[1].h)) };
+  const type = $('arType').value; const name = `${T.name} ${S.elements.filter(x => x.type === type).length + 1}`; const surf = 'w' + work.k;
+  const el = { id: uid(), type, surf, name, note: '', fromAR: true, ...e }; S.elements.push(el); arRaw[el.id] = { pts: pts.map(p => p.raw), work: { ...work } }; persist();
+  toast(`${name} → ${surfName(surf)}: od lewej ${fmt(e.x)}, od podłogi ${fmt(e.y)}${T.kind === 'rect' ? `, ${fmt(e.w)}×${fmt(e.h)}` : ''} cm (AR)`);
+}
+function arFinishFloorElement(T) {
+  const pts = AR.pending.map(toRoom); let e;
+  if (T.kind === 'point') e = { x: r1(pts[0].x), y: r1(pts[0].z), w: T.d, h: T.d }; else e = { x: r1(Math.min(pts[0].x, pts[1].x)), y: r1(Math.min(pts[0].z, pts[1].z)), w: r1(Math.abs(pts[0].x - pts[1].x)), h: r1(Math.abs(pts[0].z - pts[1].z)) };
+  const type = $('arType').value; const name = `${T.name} ${S.elements.filter(x => x.type === type).length + 1}`;
+  const el = { id: uid(), type, surf: 'floor', name, note: '', fromAR: true, ...e }; S.elements.push(el); arRaw[el.id] = { pts: AR.pending.map(q => [q.x, q.y, q.z]) }; persist();
+  toast(`${name} → podłoga: x ${fmt(e.x)}, y ${fmt(e.y)} cm (AR)`); arHint();
+}
+const arRaw = {}; // surowe punkty AR elementów z tej sesji (do rysowania w AR bez dryfu modelu)
 function arUndo() {
   if (arMode === 'corners' && !AR.closed) { const c = AR.corners.pop(); try { c?.anchor?.delete?.(); } catch (e) { } AR.floorY = AR.corners.length ? AR.corners.reduce((a, q) => a + q.y, 0) / AR.corners.length : null; setArMode('corners'); }
-  else if (arMode === 'height') { AR.ceilY = null; S.room.Hlocked = false; S.room.Hsrc = null; rebuildArGraphics(); toast('Wysokość usunięta'); }
-  else if (arMode === 'elements') { if (AR.pending.length) { AR.pending = []; setArMode('elements'); } else { const i = S.elements.map(e => !!e.fromAR).lastIndexOf(true); if (i >= 0) { S.elements.splice(i, 1); toast('Usunięto ostatni element'); rebuildArGraphics(); persist(); } } }
+  else if (arMode === 'height') { if (heightBase) { heightBase = null; arHint(); rebuildArGraphics(); } else { AR.ceilY = null; S.room.Hlocked = false; S.room.Hsrc = null; rebuildArGraphics(); toast('Wysokość usunięta'); } }
+  else if (arMode === 'elements') { if (AR.pending.length) { AR.pending = []; arHint(); rebuildArGraphics(); } else { const i = S.elements.map(e => !!e.fromAR).lastIndexOf(true); if (i >= 0) { const [el] = S.elements.splice(i, 1); delete arRaw[el.id]; toast('Usunięto ostatni element'); rebuildArGraphics(); persist(); } else if (work) { work = null; $('arWall').style.display = 'none'; arHint(); rebuildArGraphics(); } } }
 }
 /** Obrys pokoju z narożników AR; wymiary wpisane z miarki są zachowywane przy przeliczeniu. */
 function computeRoomFromCorners(first) {
@@ -1064,20 +1119,6 @@ function computeRoomFromCorners(first) {
 function arCloseOutline() {
   if (AR.corners.length < 3) { toast('Potrzeba min. 3 narożników.'); return; }
   computeRoomFromCorners(true); AR.closed = true; persist(); toast(`Obrys zamknięty: ${S.room.pts.length} ścian (pomiar AR)`); setArMode('height');
-}
-function arFinishElement(T) {
-  const pts = AR.pending.map(toRoom); const room = S.room; let best = null;
-  const c = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, z: (pts[0].z + pts[1].z) / 2, y: (pts[0].y + pts[1].y) / 2 } : pts[0];
-  const onFloor = AR.pending.every(q => q.kind === 'floor') || (c.y < 12 && pointInPoly(room.pts, c.x, c.z) && !AR.pending.some(q => q.kind === 'wall'));
-  room.pts.forEach((_, k) => { const f = wallFrame(room.pts, k); const rel = [c.x - f.o[0], 0, c.z - f.o[2]]; const along = vdot(rel, f.u); const dist = Math.abs(vdot(rel, f.n)); if (along > -20 && along < f.len + 20 && (!best || dist < best.dist)) best = { k, dist, f }; });
-  let surf, xs, ys;
-  if (!onFloor && best && best.dist < 45) { surf = 'w' + best.k; xs = pts.map(p => vdot([p.x - best.f.o[0], 0, p.z - best.f.o[2]], best.f.u)); ys = pts.map(p => p.y); }
-  else { surf = 'floor'; xs = pts.map(p => p.x); ys = pts.map(p => p.z); }
-  let e;
-  if (T.kind === 'point') e = { x: r1(xs[0]), y: r1(ys[0]), w: T.d, h: T.d }; else e = { x: r1(Math.min(...xs)), y: r1(Math.min(...ys)), w: r1(Math.abs(xs[0] - xs[1])), h: r1(Math.abs(ys[0] - ys[1])) };
-  const type = $('arType').value; const name = `${T.name} ${S.elements.filter(x => x.type === type).length + 1}`;
-  S.elements.push({ id: uid(), type, surf, name, note: '', fromAR: true, ...e }); persist();
-  toast(`${name} → ${surfName(surf)}: ${surfAxes(surf)[0]} ${fmt(e.x)}, ${surfAxes(surf)[1]} ${fmt(e.y)} (AR)`); setArMode('elements');
 }
 /* ---------- grafika w AR ---------- */
 function arLabel(text, color = '#111', bg = 'rgba(255,255,255,.95)') {
@@ -1103,11 +1144,18 @@ function rebuildArGraphics() {
     if (AR.ceilY != null) { const lb = arLabel('H ' + fmt(S.room.H) + ' cm', '#7c2d12', 'rgba(255,237,213,.95)'); lb.position.set(cs[0].x, (y + top) / 2, cs[0].z); arGroup.add(lb); }
   }
   AR.pending.forEach(p => arGroup.add(arDot(p, 0xffffff, 0.015)));
-  if (AR.closed && AR.origin) S.elements.filter(e => e.fromAR).forEach(e => {
-    const T = TYPES[e.type] || TYPES.inne; const col = new THREE.Color(T.color).getHex();
-    if (T.kind === 'rect') { const pr = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]].map(([x, yy]) => fromRoom(surfToWorld(S.room, e.surf, x, yy, 1))); for (let i = 0; i < 4; i++) arGroup.add(arLine(pr[i], pr[(i + 1) % 4], col)); }
-    else arGroup.add(arDot(fromRoom(surfToWorld(S.room, e.surf, e.x, e.y, 1)), col, 0.018));
-    const cx = T.kind === 'rect' ? e.x + e.w / 2 : e.x, cy = T.kind === 'rect' ? e.y + e.h / 2 : e.y; const wc = fromRoom(surfToWorld(S.room, e.surf, cx, cy, 1)); const lb = arLabel(e.name, '#111'); lb.position.set(wc.x, wc.y + 0.08, wc.z); arGroup.add(lb);
+  if (heightBase) { const o = heightBase.o; arGroup.add(arDot({ x: o[0], y: o[1], z: o[2] }, 0x4ade80)); arGroup.add(arLine({ x: o[0], y: o[1], z: o[2] }, { x: o[0], y: o[1] + 3.5, z: o[2] }, 0x4ade80, true)); }
+  if (work && arMode === 'elements') { // aktywna ściana: prostokąt w bieżącym układzie AR
+    const H = S.room.H / 100; const o = work.o; const a = { x: o[0] - work.u[0] * work.along0 / 100, y: o[1], z: o[2] - work.u[2] * work.along0 / 100 }; const b = { x: a.x + work.u[0] * work.len / 100, y: o[1], z: a.z + work.u[2] * work.len / 100 };
+    const col = 0x22c55e; arGroup.add(arLine(a, b, col)); arGroup.add(arLine({ ...a, y: a.y + H }, { ...b, y: b.y + H }, col)); arGroup.add(arLine(a, { ...a, y: a.y + H }, col)); arGroup.add(arLine(b, { ...b, y: b.y + H }, col));
+    arGroup.add(arDot({ x: o[0], y: o[1], z: o[2] }, col, 0.015)); const lb = arLabel(surfName('w' + work.k), '#14532d', 'rgba(220,252,231,.95)'); lb.position.set((a.x + b.x) / 2, o[1] + H + 0.08, (a.z + b.z) / 2); arGroup.add(lb);
+  }
+  S.elements.filter(e => e.fromAR && arRaw[e.id]).forEach(e => {
+    const T = TYPES[e.type] || TYPES.inne; const col = new THREE.Color(T.color).getHex(); const raw = arRaw[e.id]; const P = raw.pts.map(p => ({ x: p[0], y: p[1], z: p[2] }));
+    if (P.length === 2 && raw.work) { const w = raw.work; const al = P.map(p => vdot(vsub([p.x, p.y, p.z], w.o), w.u)); const a0 = Math.min(...al), a1 = Math.max(...al); const y0 = Math.min(P[0].y, P[1].y), y1 = Math.max(P[0].y, P[1].y); const c = (al, y) => ({ x: w.o[0] + w.u[0] * al, y, z: w.o[2] + w.u[2] * al }); const q = [c(a0, y0), c(a1, y0), c(a1, y1), c(a0, y1)]; for (let i = 0; i < 4; i++) arGroup.add(arLine(q[i], q[(i + 1) % 4], col)); }
+    else if (P.length === 2) { const q = [P[0], { x: P[1].x, y: P[0].y, z: P[0].z }, P[1], { x: P[0].x, y: P[0].y, z: P[1].z }]; for (let i = 0; i < 4; i++) arGroup.add(arLine(q[i], q[(i + 1) % 4], col)); }
+    else arGroup.add(arDot(P[0], col, 0.018));
+    const cx = P.reduce((a, p) => a + p.x, 0) / P.length, cy = P.reduce((a, p) => a + p.y, 0) / P.length, cz = P.reduce((a, p) => a + p.z, 0) / P.length; const lb = arLabel(e.name, '#111'); lb.position.set(cx, cy + 0.08, cz); arGroup.add(lb);
   });
 }
 function updateArLive() {
@@ -1118,8 +1166,8 @@ function updateArLive() {
     const y = AR.floorY + 0.005;
     if (!previewLine) { previewLine = arLine({ x: a.x, y, z: a.z }, { x: target.x, y, z: target.z }, 0xfacc15); arGroup.add(previewLine); }
     previewLine.visible = true; previewLine.geometry.setFromPoints([new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(target.x, y, target.z)]);
-  } else if (arMode === 'height') live.textContent = AR.floorY == null ? '—' : `wysokość: ${fmt((target.y - AR.floorY) * 100)} cm`;
-  else if (arMode === 'elements' && AR.origin) { if (target.kind === 'wall') { const k = target.wallK; const h = (target.y - AR.floorY) * 100; live.textContent = `${surfName('w' + (k < S.room.pts.length ? k : 0))}: od lewej ${fmt(target.along * 100)} · od podłogi ${fmt(h)} cm`; } else { const q = toRoom(target); live.textContent = `podłoga: x ${fmt(q.x)} · y ${fmt(q.z)} cm`; } }
+  } else if (arMode === 'height') live.textContent = heightBase ? `wysokość: ${fmt((target.y - heightBase.o[1]) * 100)} cm` : 'krok 1: podłoga przy ścianie';
+  else if (arMode === 'elements') { if (target.kind === 'plane' && work) { const al = work.along0 + vdot(vsub([target.x, target.y, target.z], work.o), work.u) * 100; live.textContent = `${surfName('w' + work.k)}: od lewej ${fmt(al)} · od podłogi ${fmt((target.y - work.o[1]) * 100)} cm`; } else if (AR.origin) { const q = toRoom(target); live.textContent = `podłoga: x ${fmt(q.x)} · y ${fmt(q.z)} cm`; } }
   else live.textContent = AR.corners.length ? '' : 'celuj w pierwszy narożnik';
 }
 function renderArSummary() {
@@ -1127,7 +1175,7 @@ function renderArSummary() {
   el.innerHTML = AR.closed || Object.values(S.room.src).includes('ar') ? `<h3>Ostatni pomiar</h3><p>Ścian: <b>${N()}</b> · z miarki <b>${st.done}/${st.total}</b> · AR: ${st.ar} · elementów: <b>${S.elements.length}</b></p><div class="row"><button class="btn sec" id="arGoPlan">Rzut →</button><button class="btn" id="arAgain">Dodaj elementy w AR</button></div>` : '<h3>Ostatni pomiar</h3><p class="muted small">Brak. Po pomiarze zobaczysz tu podsumowanie. Rzut możesz też narysować ręcznie w zakładce „Rzut”.</p>';
   const a = $('arGoPlan'); if (a) a.onclick = () => go('plan'); const b = $('arAgain'); if (b) b.onclick = () => { if (!arSupported) { toast('AR niedostępne'); return; } if (!AR.closed) { toast('Brak obrysu z tej sesji – zacznij nowy pomiar AR.'); return; } startAR(); };
 }
-window.__ar = { AR, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p) };
+window.__ar = { AR, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p), getWork: () => work };
 
 /* ---------- start ---------- */
 (function init() {
