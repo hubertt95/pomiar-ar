@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#111">
-<title>Pomiar AR – pomieszczenie</title>
+<title>Pacek Furniture – Pomiar AR</title>
 <style>
 :root{--bg:#f3f4f6;--panel:#ffffff;--line:#d9dde3;--text:#15181e;--muted:#667085;--accent:#e8720c;--accent2:#2563eb;--ok:#16a34a;--danger:#dc2626;--radius:10px;--shadow:0 1px 3px rgba(0,0,0,.08)}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -66,7 +66,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
 </style>
 </head>
 <body>
-<header><span class="ttl" id="hdrTitle">Pomiar AR</span><button id="btnSaveProj">Zapisz</button><button id="btnNewProj">Nowy</button></header>
+<header><span class="ttl" id="hdrTitle">Pacek Furniture · Pomiar AR</span><button id="btnSaveProj">Zapisz</button><button id="btnNewProj">Nowy</button></header>
 <main>
 
 <!-- 1. POMIAR AR -->
@@ -433,13 +433,13 @@ function go(step) {
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.step));
 $('goElems').onclick = () => go('elements'); $('go3d').onclick = () => go('3d'); $('go3d2').onclick = () => go('3d'); $('goReport').onclick = () => go('report');
-$('rName').addEventListener('input', () => { S.room.name = $('rName').value; $('hdrTitle').textContent = S.room.name ? 'Pomiar AR: ' + S.room.name : 'Pomiar AR'; persist(); });
+$('rName').addEventListener('input', () => { S.room.name = $('rName').value; $('hdrTitle').textContent = S.room.name ? 'Pacek Furniture · ' + S.room.name : 'Pacek Furniture · Pomiar AR'; persist(); });
 $('rH').addEventListener('change', () => { const v = +$('rH').value; if (v > 50) { S.room.H = v; S.room.Hlocked = true; S.room.Hsrc = 'typed'; rerender(); } });
 $('orthoChk').onchange = e => { S.room.ortho = e.target.checked; persist(); };
 $('presetRect').onclick = () => setPreset('rect'); $('presetL').onclick = () => setPreset('L');
 $('addVertex').onclick = () => { if (planSel?.kind === 'edge') addVertexOnEdge(planSel.k); else toast('Najpierw stuknij krawędź w rzucie'); };
 $('delVertex').onclick = () => { if (planSel?.kind === 'vertex') removeVertex(planSel.i); else toast('Najpierw stuknij narożnik w rzucie'); };
-function fillPlanFields() { $('rName').value = S.room.name; $('rH').value = S.room.H; $('orthoChk').checked = S.room.ortho; $('hdrTitle').textContent = S.room.name ? 'Pomiar AR: ' + S.room.name : 'Pomiar AR'; }
+function fillPlanFields() { $('rName').value = S.room.name; $('rH').value = S.room.H; $('orthoChk').checked = S.room.ortho; $('hdrTitle').textContent = S.room.name ? 'Pacek Furniture · ' + S.room.name : 'Pacek Furniture · Pomiar AR'; }
 function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(); }
 
 /* ---------- edycja obrysu ---------- */
