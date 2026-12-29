@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <io.github.sceneview.ar.ARSceneView android:id="@+id/sceneView" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <pl.pacek.pomiarar.OverlayView android:id="@+id/overlay" android:layout_width="match_parent" android:layout_height="match_parent" />
+
+    <!-- góra: tryby + zakończ -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="36dp" android:paddingStart="10dp" android:paddingEnd="10dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <ToggleButton android:id="@+id/modeCorners" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:textOn="1 Narożniki" android:textOff="1 Narożniki" android:textAllCaps="false" android:textSize="12sp" android:background="@drawable/chip_bg" android:textColor="@color/chip_text" android:layout_marginEnd="4dp" />
+            <ToggleButton android:id="@+id/modeHeight" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:textOn="2 Wysokość" android:textOff="2 Wysokość" android:textAllCaps="false" android:textSize="12sp" android:background="@drawable/chip_bg" android:textColor="@color/chip_text" android:layout_marginEnd="4dp" />
+            <ToggleButton android:id="@+id/modeElements" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:textOn="3 Elementy" android:textOff="3 Elementy" android:textAllCaps="false" android:textSize="12sp" android:background="@drawable/chip_bg" android:textColor="@color/chip_text" android:layout_marginEnd="4dp" />
+            <Button android:id="@+id/btnFinish" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Zakończ ✓" android:textAllCaps="false" android:textSize="12sp" android:backgroundTint="#22C55E" android:textColor="#0F172A" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" />
+        </LinearLayout>
+        <TextView android:id="@+id/hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:background="@drawable/bg_pill" android:padding="10dp" android:textColor="#F1F5F9" android:textSize="13sp" />
+        <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:background="@drawable/bg_pill" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:textColor="#CBD5E1" android:textSize="12sp" />
+        <TextView android:id="@+id/toast" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/bg_toast" android:padding="10dp" android:textColor="#FDE68A" android:textSize="14sp" android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- dół: odczyt na żywo + przyciski -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:padding="10dp" android:paddingBottom="24dp">
+        <TextView android:id="@+id/live" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:background="@drawable/bg_pill" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        <Spinner android:id="@+id/typeSpinner" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="8dp" android:background="@drawable/bg_pill" android:popupBackground="#1E293B" android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+            <Button android:id="@+id/btnUndo" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:text="↶ Cofnij" android:textAllCaps="false" android:backgroundTint="#334155" android:textColor="#F1F5F9" android:layout_marginEnd="6dp" />
+            <Button android:id="@+id/btnAdd" android:layout_width="0dp" android:layout_weight="2" android:layout_height="56dp" android:text="＋ Dodaj punkt" android:textAllCaps="false" android:textSize="17sp" android:backgroundTint="#F59E0B" android:textColor="#0F172A" android:layout_marginEnd="6dp" />
+            <Button android:id="@+id/btnClose" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:text="Zamknij obrys" android:textAllCaps="false" android:textSize="12sp" android:backgroundTint="#334155" android:textColor="#F1F5F9" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
