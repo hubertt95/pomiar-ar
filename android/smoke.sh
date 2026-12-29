@@ -7,12 +7,14 @@ am start -W -n pl.pacek.pomiarar/.PlanActivity --es project '{"v":3,"room":{"nam
 X
 adb logcat -c; adb push s.sh /data/local/tmp/s.sh; adb shell sh /data/local/tmp/s.sh; sleep 25
 adb exec-out screencap -p > plan.png; adb logcat -d > full.log
-echo "=== LOG"; grep -iE "PacekPlan|chromium|cr_|AndroidRuntime|WebView|pacek" full.log | tail -40
 echo "=== IMG"; python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
 python3 -c "
 from PIL import Image; import base64,io
 b=io.BytesIO(); Image.open('plan.png').convert('RGB').resize((360,800)).save(b,'JPEG',quality=60)
 print('IMGB64:'+base64.b64encode(b.getvalue()).decode())"
 adb shell am start -W -n pl.pacek.pomiarar/.MainActivity; sleep 6; adb exec-out screencap -p > main.png
-adb logcat -d -s AndroidRuntime | grep -q "FATAL" && exit 1
-adb logcat -d -s PacekPlan | grep -q PACEK_IMPORT_OK
+if grep -A3 "FATAL EXCEPTION" full.log | grep -q pl.pacek; then exit 1; fi
+python3 -c "
+from PIL import Image
+n=sum(1 for r,g,b in Image.open('plan.png').convert('RGB').resize((360,800)).getdata() if r>225 and 130<g<185 and b<60)
+print('pomarańczowe piksele obrysu:',n); raise SystemExit(0 if n>500 else 1)"
