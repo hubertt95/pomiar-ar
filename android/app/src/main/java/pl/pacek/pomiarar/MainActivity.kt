@@ -3,16 +3,13 @@ package pl.pacek.pomiarar
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.ar.core.ArCoreApk
-import org.json.JSONObject
 import pl.pacek.pomiarar.databinding.ActivityMainBinding
-import java.io.File
 
 class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
@@ -23,12 +20,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater); setContentView(b.root)
         b.btnStart.setOnClickListener { if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startAr() else camPerm.launch(Manifest.permission.CAMERA) }
-        b.btnLast.setOnClickListener {
-            val f = File(filesDir, "ostatni-pomiar.json")
-            if (!f.exists()) { Toast.makeText(this, "Brak zapisanego pomiaru.", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Export.importUrl(JSONObject(f.readText()))))) } catch (e: Exception) { Toast.makeText(this, "Błąd: ${e.message}", Toast.LENGTH_LONG).show() }
-        }
-        b.btnWeb.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Export.WEB_URL))) }
+        // bez "project": otwiera ostatni stan razem z wpisanymi już wymiarami
+        b.btnLast.setOnClickListener { startActivity(Intent(this, PlanActivity::class.java)) }
         b.version.text = "wersja ${BuildConfig.VERSION_NAME}"
     }
 

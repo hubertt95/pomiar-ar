@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /** Projekt w formacie aplikacji webowej (pomiarAR.v3) + link #import=. */
 object Export {
-    const val WEB_URL = "https://pacek-furniture-pomiar-ar.netlify.app/"
+    const val WEB_URL = "https://appassets.androidplatform.net/assets/index.html" // rzut wbudowany w apkę, działa offline
 
     fun projectJson(m: Measure, roomName: String): JSONObject {
         val pts = JSONArray(); m.roomPts.forEach { pts.put(JSONObject().put("x", it.x).put("z", it.z)) }

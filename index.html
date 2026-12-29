@@ -656,6 +656,7 @@ function renderReport() {
   if (!rows.length) B.innerHTML = '<div class="card muted">Brak elementów.</div>';
 }
 function saveFile(filename, text, mime = 'text/plain') {
+  if (window.PacekAndroid) { window.PacekAndroid.saveFile(filename, text, mime); return; }
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Pobieranie: ' + filename); }
   catch (e) { $('tsTitle').textContent = filename; $('tsText').value = text; $('textSheet').classList.add('on'); }
 }
@@ -970,13 +971,14 @@ function floorTarget(surface) {
 
 async function checkAR() {
   const st = $('arStatus'), btn = $('btnStartAR');
+  if (window.PacekAndroid) { st.innerHTML = '<span class="ok">✓ Aplikacja Android.</span> Pomiar AR robisz w trybie natywnym.'; btn.disabled = false; return; }
   if (!window.isSecureContext) { st.innerHTML = '<b>Strona nie jest otwarta przez https</b> – AR wymaga bezpiecznego połączenia.'; return; }
   if (!navigator.xr) { st.innerHTML = '<b>Brak WebXR w tej przeglądarce.</b> Otwórz stronę w Chrome na Androidzie (iPhone nie obsługuje WebXR AR).'; return; }
   let ok = false; try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) { }
   if (!ok) { st.innerHTML = '<b>AR niedostępne na tym urządzeniu.</b> Potrzebny Android z „Google Play Services for AR” (ARCore) i Chrome. Rzut możesz narysować i wpisać ręcznie.'; return; }
   arSupported = true; st.innerHTML = '<span class="ok">✓ AR dostępne.</span> Stuknij „Rozpocznij pomiar AR”, zezwól na aparat i powoli omieć telefonem podłogę.'; btn.disabled = false;
 }
-$('btnStartAR').onclick = () => startAR();
+$('btnStartAR').onclick = () => window.PacekAndroid ? window.PacekAndroid.startAr() : startAR();
 document.querySelectorAll('#arTop .chip[data-m]').forEach(b => b.onclick = () => setArMode(b.dataset.m));
 $('arExit').onclick = () => { if (arSession) arSession.end(); };
 $('arAdd').onclick = () => arAddPoint();
@@ -1285,10 +1287,13 @@ function arUndo() {
 }
 /** Obrys pokoju z narożników AR; wymiary wpisane z miarki są zachowywane przy przeliczeniu. */
 function computeRoomFromCorners(first) {
-  const c0 = AR.corners[0], c1 = AR.corners[1]; const dx = c1.x - c0.x, dz = c1.z - c0.z; const L = Math.hypot(dx, dz) || 1;
-  AR.origin = { x: c0.x, z: c0.z }; AR.rot = { c: dx / L, s: dz / L, flip: false };
+  if (polyArea(AR.corners) < 0) AR.corners = [AR.corners[0], ...AR.corners.slice(1).reverse()]; // obejście w lewo: odwracamy KOLEJNOŚĆ (nie odbijamy planu!)
+  const c0 = AR.corners[0], c1 = AR.corners[1]; let th = Math.atan2(c1.z - c0.z, c1.x - c0.x);
+  if (S.room.ortho) { // kierunek główny ze WSZYSTKICH ścian ważonych długością, nie z samej pierwszej
+    let sx = 0, sy = 0; AR.corners.forEach((p, i) => { const q = AR.corners[(i + 1) % AR.corners.length]; const L = Math.hypot(q.x - p.x, q.z - p.z), a = 4 * Math.atan2(q.z - p.z, q.x - p.x); sx += L * L * Math.cos(a); sy += L * L * Math.sin(a); });
+    const m = Math.atan2(sy, sx) / 4; th = m + Math.round((th - m) / (Math.PI / 2)) * Math.PI / 2; }
+  AR.origin = { x: c0.x, z: c0.z }; AR.rot = { c: Math.cos(th), s: Math.sin(th), flip: false };
   let pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; });
-  if (polyArea(pts) < 0) { AR.rot.flip = true; pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; }); }
   // mikro-ściany (< 20 cm: ościeżnice, listwy, podwójne stuknięcia) – scalamy końce w środek, dopóki zostają min. 4 narożniki
   let merged = 0;
   const mergeShort = () => { for (let guard = 0; guard < 12 && pts.length > 4; guard++) { let k = -1, best = 20; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; const L = Math.hypot(q.x - p.x, q.z - p.z); if (L < best) { best = L; k = i; } }); if (k < 0) break; const q = pts[(k + 1) % pts.length]; pts[k] = { x: (pts[k].x + q.x) / 2, z: (pts[k].z + q.z) / 2 }; pts.splice((k + 1) % pts.length, 1); merged++; } };
@@ -1296,6 +1301,7 @@ function computeRoomFromCorners(first) {
   for (let it = 0; it < 3; it++) { mergeShort(); dropCollinear(); if (S.room.ortho) { const r = rectify(pts); if (r) pts = r; else { if (first && it === 0) toast('Nie udało się wyrównać do kątów prostych – zostawiam obrys surowy.'); break; } } const minL = Math.min(...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q.x - p.x, q.z - p.z); })); if (minL >= 20 || pts.length <= 4) break; }
   if (merged && first) toast(`Pominięto ${merged} mikro-ścian${merged === 1 ? 'ę' : 'y'} (< 20 cm – ościeżnice/listwy).`);
   const typed = {}; if (!first) S.room.pts.forEach((_, k) => { if (S.room.src[k] === 'typed') typed[k] = S.room.lens[k]; });
+  { const mx = Math.min(...pts.map(p => p.x)), mz = Math.min(...pts.map(p => p.z)); const o = fromRoom([mx, 0, mz]); AR.origin = { x: o.x, z: o.z }; pts = pts.map(p => ({ x: p.x - mx, z: p.z - mz })); } // przesunięcie rzutu = przesunięcie początku układu w AR
   S.room.pts = pts.map(p => ({ x: r1(p.x), z: r1(p.z) })); normalizeRoom();
   S.room.lens = {}; S.room.src = {}; S.room.pts.forEach((_, k) => { S.room.lens[k] = r1(edgeLen(k)); S.room.src[k] = 'ar'; });
   for (const k of Object.keys(typed)) if (+k < S.room.pts.length) { setEdgeLength(+k, typed[k]); S.room.src[k] = 'typed'; }
@@ -1377,7 +1383,7 @@ window.__ar = { AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, dept
 (function init() {
   let d = null; try { const ls = localStorage.getItem('pomiarAR.v3'); if (ls) d = JSON.parse(ls); } catch (e) { }
   // import z aplikacji natywnej (Android): #import=<base64url JSON projektu>
-  try { const m = location.hash.match(/^#import=([A-Za-z0-9_\-]+=*)$/); if (m) { const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); const txt = decodeURIComponent(escape(atob(b64))); const imp = JSON.parse(txt); if (imp && imp.room && imp.v === 3) { d = Object.assign(DEFAULT(), imp); d.ui = Object.assign(DEFAULT().ui, { step: 'plan' }); d.room.pts.forEach(p => { p.x = r1(p.x); p.z = r1(p.z); }); const n = d.room.pts.length; d.room.lens = d.room.lens || {}; d.room.src = d.room.src || {}; for (let k = 0; k < n; k++) { if (d.room.lens[k] == null) { const a = d.room.pts[k], b = d.room.pts[(k + 1) % n]; d.room.lens[k] = r1(Math.hypot(b.x - a.x, b.z - a.z)); d.room.src[k] = 'ar'; } } (d.elements || []).forEach(e => { e.id = e.id || uid(); e.fromAR = true; }); try { localStorage.setItem('pomiarAR.v3', JSON.stringify(d)); } catch (e) { } history.replaceState(null, '', location.pathname); setTimeout(() => toast('Pomiar wczytany z aplikacji AR – wpisz wymiary z miarki.'), 600); } } } catch (e) { console.warn('import', e); }
+  try { const m = location.hash.match(/^#import=([A-Za-z0-9_\-]+=*)$/); if (m) { const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); const txt = decodeURIComponent(escape(atob(b64))); const imp = JSON.parse(txt); if (imp && imp.room && imp.v === 3) { d = Object.assign(DEFAULT(), imp); d.ui = Object.assign(DEFAULT().ui, { step: 'plan' }); d.room.pts.forEach(p => { p.x = r1(p.x); p.z = r1(p.z); }); const n = d.room.pts.length; d.room.lens = d.room.lens || {}; d.room.src = d.room.src || {}; for (let k = 0; k < n; k++) { if (d.room.lens[k] == null) { const a = d.room.pts[k], b = d.room.pts[(k + 1) % n]; d.room.lens[k] = r1(Math.hypot(b.x - a.x, b.z - a.z)); d.room.src[k] = 'ar'; } } (d.elements || []).forEach(e => { e.id = e.id || uid(); e.fromAR = true; }); try { localStorage.setItem('pomiarAR.v3', JSON.stringify(d)); } catch (e) { } history.replaceState(null, '', location.pathname); console.log('PACEK_IMPORT_OK ścian=' + n); setTimeout(() => toast('Pomiar wczytany z aplikacji AR – wpisz wymiary z miarki.'), 600); } } } catch (e) { console.warn('import', e); }
   setPickHandlers({ onEdge: id => openLen(id.kind === 'H' ? { kind: 'H' } : { kind: 'edge', k: id.k }), onElement: e => e && openQuick(e) });
   boot(d); checkAR();
 })();

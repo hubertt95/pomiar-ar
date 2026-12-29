@@ -14,7 +14,7 @@ class MeasureTest {
     private fun view(cam: V3, tgt: V3) = FrameInput(cam, (tgt - cam).norm())
 
     private fun tapAt(m: Measure, cam: V3, tgt: V3, floor: Boolean = true, wall: Plane3? = null, ceil: Boolean = false): Boolean {
-        val inp = FrameInput(cam, (tgt - cam).norm(), floorHit = if (floor) V3(tgt.x, floorY, tgt.z) else null, wallHit = wall, ceilHit = if (ceil) tgt else null)
+        val inp = FrameInput(cam, (tgt - cam).norm(), floorY = floorY, wallHit = wall, ceilHit = if (ceil) tgt else null)
         t += 500; m.onFrame(t, inp); return m.tap(t)
     }
     private fun wallPoint(k: Int, along: Double, h: Double): V3 { val a = room[k]; val b = room[(k + 1) % 4]; val L = hypot(b.first - a.first, b.second - a.second); val ux = (b.first - a.first) / L; val uz = (b.second - a.second) / L
@@ -105,5 +105,34 @@ class MeasureTest {
         val mx = m.roomPts.maxOf { it.x }; assertTrue(abs(mx - 420) < 3)
         // fromRoom(toRoom(p)) ≈ p
         val p = V3(1.0, floorY, 2.0); val q = m.fromRoom(m.toRoom(p)); assertEquals(p.x, q.x, 0.001); assertEquals(p.z, q.z, 0.001)
+    }
+
+    /** start z dowolnego narożnika, w obie strony, świat obrócony: szkielet musi leżeć na prawdziwych narożnikach i nie być lustrzany */
+    @Test fun skeletonStaysOnCorners() {
+        val base = listOf(0.0 to 0.0, 4.2 to 0.0, 4.2 to 1.9, 2.4 to 1.9, 2.4 to 3.5, 0.0 to 3.5); val c = Math.cos(0.7); val s = Math.sin(0.7)
+        val w = base.map { (x, z) -> V3(c * x - s * z + 1, floorY, s * x + c * z - 2) }; val cam = V3(c * 1.2 - s * 1.2 + 1, 0.0, s * 1.2 + c * 1.2 - 2)
+        for (rev in listOf(false, true)) for (st in 0 until 6) {
+            var p = w.drop(st) + w.take(st); if (rev) p = listOf(p[0]) + p.drop(1).reversed()
+            val m = Measure(); for (q in p) assertTrue(tapAt(m, cam, q)); assertTrue(tapAt(m, cam, p[0]))
+            assertEquals(6, m.roomPts.size); assertTrue(Measure.polyArea(m.roomPts) > 0)
+            for (q in w) assertTrue(m.roomPts.minOf { m.fromRoom(it).hdist(q) } < 0.03)
+        }
+    }
+    /** podłoga na starcie zmierzona 20 cm za wysoko (jak na nagraniu) – po poprawce ARCore wszystkie narożniki wracają na miejsce */
+    @Test fun floorCorrectionFixesCorners() {
+        val m = Measure()
+        for ((i, r) in room.withIndex()) { val q = V3(r.first, floorY, r.second); t += 500; m.onFrame(t, FrameInput(cam(), (q - cam()).norm(), floorY = if (i < 2) floorY + 0.2 else floorY)); assertTrue(m.tap(t)) }
+        assertTrue(tapAt(m, cam(), V3(0.0, floorY, 0.0)))
+        assertEquals(420.0, m.wallFrame(0).len, 1.0); assertEquals(350.0, m.wallFrame(1).len, 1.0)
+    }
+    /** domknięcie ma wyrównać różnicę, nie podwoić jej */
+    @Test fun closureMovesTowardLastTap() {
+        val m = Measure(); for ((x, z) in room) tapAt(m, cam(), V3(x, floorY, z)); assertTrue(tapAt(m, cam(), V3(0.2, floorY, 0.0)))
+        assertTrue(m.roomPts.minOf { m.fromRoom(it).hdist(V3(0.2, floorY, 0.0)) } < 0.12)
+    }
+    @Test fun floorEstimatorPicksRealFloor() {
+        val f = FloorEstimator(); f.update(0, 0.0, listOf(-1.30 to 0.3)); f.update(900, 0.0, listOf(-1.30 to 0.3)); assertTrue(!f.ready)
+        for (i in 1..20) f.update(1000L + i * 100, 0.0, listOf(-1.30 to 0.4, -1.50 to 2.0, -1.52 to 0.5, -0.75 to 1.0))
+        assertTrue(f.ready); assertEquals(-1.504, f.y!!, 0.01)
     }
 }

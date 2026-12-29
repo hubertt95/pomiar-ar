@@ -1,7 +1,6 @@
 package pl.pacek.pomiarar
 
 import android.content.Intent
-import android.net.Uri
 import android.opengl.Matrix
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -10,13 +9,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.EditText
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.ar.core.Anchor
 import com.google.ar.core.Camera
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
+import com.google.ar.core.Pose
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
@@ -36,6 +36,10 @@ class ArActivity : AppCompatActivity() {
     private val m = Measure()
     private var lastPos: V3? = null; private var lastDir: V3? = null; private var lastT = 0L
     private var depthSupported = false
+    private val floor = FloorEstimator(); private val invM = FloatArray(16)
+    private class RayAnchor(val anchor: Anchor, val dir: FloatArray)
+    private fun planeArea(p: Plane): Double { val b = p.polygon; b.rewind(); val n = b.remaining() / 2; if (n < 3) return 0.0; val q = FloatArray(n * 2); b.get(q); var a = 0.0
+        for (i in 0 until n) { val j = (i + 1) % n; a += q[2 * i] * q[2 * j + 1] - q[2 * j] * q[2 * i + 1] }; return abs(a) / 2 }
     private var toastT = 0L
     private var touchDown: Pair<Float, Float>? = null
     private val vp = FloatArray(16); private val viewM = FloatArray(16); private val projM = FloatArray(16)
@@ -121,22 +125,30 @@ class ArActivity : AppCompatActivity() {
         val cam = frame.camera
         if (cam.trackingState != TrackingState.TRACKING) { runOnUiThread { b.live.text = trackingText(cam.trackingFailureReason).ifEmpty { "inicjalizacja – powoli przesuwaj telefon nad podłogą" } }; return }
         val now = System.currentTimeMillis()
-        val pose = cam.displayOrientedPose
-        val tr = pose.translation; val z = pose.zAxis
-        val camPos = V3(tr[0].toDouble(), tr[1].toDouble(), tr[2].toDouble()); val camDir = V3(-z[0].toDouble(), -z[1].toDouble(), -z[2].toDouble())
+        cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(projM, 0, 0.05f, 60f); Matrix.multiplyMM(vp, 0, projM, 0, viewM, 0)
+        val tr = cam.pose.translation; val camPos = V3(tr[0].toDouble(), tr[1].toDouble(), tr[2].toDouble())
+        // promień dokładnie przez środek ekranu – z tej samej macierzy, którą rysujemy
+        if (!Matrix.invertM(invM, 0, vp, 0)) return
+        val far = FloatArray(4); Matrix.multiplyMV(far, 0, invM, 0, floatArrayOf(0f, 0f, 1f, 1f), 0)
+        val camDir = (V3((far[0] / far[3]).toDouble(), (far[1] / far[3]).toDouble(), (far[2] / far[3]).toDouble()) - camPos).norm()
         // ruch telefonu
         var speed = 0.0; var rot = 0.0
         lastPos?.let { lp -> val dt = max(0.016, (now - lastT) / 1000.0); speed = (camPos - lp).len() / dt; lastDir?.let { ld -> rot = acos(min(1.0, max(-1.0, ld.dot(camDir)))) / dt } }
         lastPos = camPos; lastDir = camDir; lastT = now
-        // hit-test w środku ekranu
-        val w = sceneView.width.toFloat(); val h = sceneView.height.toFloat()
-        var floorHit: V3? = null; var wallHit: Plane3? = null; var ceilHit: V3? = null
-        if (w > 0 && h > 0) try {
-            for (hit in frame.hitTest(w / 2f, h / 2f)) {
+        // podłoga: jedna wspólna wysokość ze wszystkich płaszczyzn poziomych
+        floor.update(now, camPos.y, session.getAllTrackables(Plane::class.java).filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }.map { it.centerPose.ty().toDouble() to planeArea(it) })
+        if (floor.ready && sceneView.planeRenderer.isEnabled) sceneView.planeRenderer.isEnabled = false // kropki tylko podczas skanowania podłogi
+        // narożniki trzymane na kotwicach ARCore
+        for (r in m.rays) { val a = r.tag as? RayAnchor
+            if (a == null) { try { r.tag = RayAnchor(session.createAnchor(Pose.makeTranslation(r.o.x.toFloat(), r.o.y.toFloat(), r.o.z.toFloat())), floatArrayOf(r.d.x.toFloat(), r.d.y.toFloat(), r.d.z.toFloat())) } catch (e: Exception) { } }
+            else if (a.anchor.trackingState == TrackingState.TRACKING) { val ps = a.anchor.pose; val d = ps.rotateVector(a.dir); r.o = V3(ps.tx().toDouble(), ps.ty().toDouble(), ps.tz().toDouble()); r.d = V3(d[0].toDouble(), d[1].toDouble(), d[2].toDouble()).norm() } }
+        // ściany i sufit na tym samym promieniu
+        var wallHit: Plane3? = null; var ceilHit: V3? = null
+        try {
+            for (hit in frame.hitTest(floatArrayOf(camPos.x.toFloat(), camPos.y.toFloat(), camPos.z.toFloat()), 0, floatArrayOf(camDir.x.toFloat(), camDir.y.toFloat(), camDir.z.toFloat()), 0)) {
                 val pl = hit.trackable as? Plane ?: continue; if (pl.trackingState != TrackingState.TRACKING) continue
                 val t = hit.hitPose.translation; val p = V3(t[0].toDouble(), t[1].toDouble(), t[2].toDouble())
                 when (pl.type) {
-                    Plane.Type.HORIZONTAL_UPWARD_FACING -> if (floorHit == null && pl.isPoseInPolygon(hit.hitPose)) floorHit = p
                     Plane.Type.HORIZONTAL_DOWNWARD_FACING -> if (ceilHit == null && pl.isPoseInPolygon(hit.hitPose)) ceilHit = p
                     Plane.Type.VERTICAL -> if (wallHit == null && pl.isPoseInExtents(hit.hitPose)) { val n = pl.centerPose.yAxis; var nv = V3(n[0].toDouble(), n[1].toDouble(), n[2].toDouble()); if (nv.dot(camPos - p) < 0) nv = nv * -1.0; wallHit = Plane3(p, nv) }
                     else -> {}
@@ -144,9 +156,7 @@ class ArActivity : AppCompatActivity() {
             }
         } catch (e: Exception) { }
         val depthPlane = if (depthSupported) fitDepthPlane(frame, cam, camPos) else null
-        m.onFrame(now, FrameInput(camPos, camDir, floorHit, wallHit, ceilHit, depthPlane, speed, rot))
-        // macierz do rysowania
-        cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(projM, 0, 0.05f, 60f); Matrix.multiplyMM(vp, 0, projM, 0, viewM, 0)
+        m.onFrame(now, FrameInput(camPos, camDir, if (floor.ready) floor.y else null, wallHit, ceilHit, depthPlane, speed, rot))
         runOnUiThread { b.overlay.vp = vp; b.live.text = m.liveText(); b.overlay.invalidate() }
     }
 
@@ -186,7 +196,7 @@ class ArActivity : AppCompatActivity() {
         if (!m.closed) { showToast("Najpierw zamknij obrys (min. 3 narożniki)."); return }
         val input = EditText(this).apply { hint = "Nazwa pomieszczenia (np. Kuchnia Kowalski)"; setText(getSharedPreferences("p", MODE_PRIVATE).getString("lastName", "")) }
         AlertDialog.Builder(this).setTitle("Zakończ pomiar").setView(input)
-            .setMessage("Otworzę rzut w aplikacji webowej – tam wpiszesz wymiary z miarki i zrobisz DXF/raport.")
+            .setMessage("Na rzucie wpiszesz wymiary z miarki i zrobisz DXF/raport.")
             .setPositiveButton("Otwórz rzut") { _, _ -> export(input.text.toString().trim()) }
             .setNegativeButton("Wróć", null).show()
     }
@@ -194,7 +204,7 @@ class ArActivity : AppCompatActivity() {
         val json = Export.projectJson(m, name)
         getSharedPreferences("p", MODE_PRIVATE).edit().putString("lastName", name).apply()
         try { File(filesDir, "ostatni-pomiar.json").writeText(json.toString()) } catch (e: Exception) { }
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Export.importUrl(json)))) } catch (e: Exception) { showToast("Nie mogę otworzyć przeglądarki: ${e.message}") }
+startActivity(Intent(this, PlanActivity::class.java).putExtra("project", json.toString()))
     }
 
     private fun showToast(msg: String) { b.toast.text = msg; b.toast.visibility = View.VISIBLE; val t = System.currentTimeMillis(); toastT = t; b.toast.postDelayed({ if (toastT == t) b.toast.visibility = View.GONE }, 3200) }
