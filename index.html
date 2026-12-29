@@ -87,15 +87,13 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <p class="small muted" style="margin-top:8px">Wymagania: Android z ARCore, Chrome. Przed pomiarem powoli „omieć” telefonem podłogę – AR musi ją raz rozpoznać (celownik zielony). Potem poruszaj telefonem płynnie i nie zasłaniaj aparatu; gwałtowne ruchy pogarszają śledzenie.</p>
     </div>
     <div class="card">
-      <h3>Jak mierzyć</h3>
+      <h3>Jak mierzyć – 3 kroki</h3>
       <ol style="margin:0;padding-left:18px" class="small">
-        <li><b>Narożniki</b>: celownik w styk dwóch ścian z podłogą, stuknij ekran. Idź dookoła zgodnie z ruchem wskazówek zegara, zaczynając od lewego narożnika głównej ściany. Po pierwszym punkcie apka zna poziom podłogi, więc kolejne narożniki wskazujesz nawet tam, gdzie AR „nie widzi” podłogi (celownik pomarańczowy).</li>
-        <li><b>Domknięcie</b>: po ostatnim narożniku stuknij jeszcze raz narożnik 1 – apka zmierzy błąd dryfu, rozłoży go na obrys i zamknie go. Gdy szkielet „odjedzie” w trakcie pracy: „🔁 Szkielet” → stuknij 1–2 znane narożniki i wszystko wraca na miejsce.</li>
-        <li><b>Wysokość</b> (2 stuknięcia): z bliska styk podłogi ze ścianą, potem styk tej ściany z sufitem dokładnie nad tym punktem. Liczone od podłogi w tym miejscu – niezależnie od dryfu szkieletu. Telefon z czujnikiem głębi (np. Galaxy S2x Ultra, Pixel): wystarczy celować w sufit i stuknąć.</li>
-        <li><b>Telefon z czujnikiem głębi</b> (w AR pojawia się „głębia ✓”): okna, drzwi i gniazdka mierzysz wprost na prawdziwej ścianie – celuj w element i stukaj (okno/drzwi: najpierw górny narożnik, potem przeciwległy dolny). Szerokość, wysokość i „od podłogi” są wtedy niezależne od szkieletu; „od lewej” liczy się od narożnika szkieletu, więc dla pewności stuknij najpierw podłogę w narożniku tej ściany. Unikaj ostrych kątów (apka ostrzega „ostry kąt”).</li>
-        <li><b>Elementy bez czujnika głębi</b> – zasada „blisko baza, daleko elementy”: podejdź do ściany (do 1,5 m) i stuknij styk podłogi ze ścianą <b>w jej narożniku</b>. Potem odsuń się 2–3 m i celuj w gniazdko (1 stuknięcie) albo dwa przeciwległe narożniki okna/drzwi. Im dokładniej trafisz punkt bazowy, tym dokładniejsze wszystkie elementy tej ściany. Długa ściana → „📍 2. punkt” przy drugim końcu. Odpływy: celuj w podłogę; punkty świetlne: w sufit (po zmierzeniu wysokości).</li>
-        <li><b>Zakończ</b> → Rzut: <span style="color:#f59e0b">pomarańczowe</span> = pomiar AR (bryła orientacyjna), stuknij ścianę lub element i wpisz wymiar z miarki → <span style="color:#16a34a">zielony</span>. Potem Model 3D, Raport, DXF.</li>
+        <li><b>Narożniki</b>: stań na środku pokoju i <b>nie chodź</b> – obracaj się. Celownik w każdy narożnik podłogi (prawdziwe narożniki, bez ościeżnic i listew), stuknij, dookoła zgodnie z zegarem, na końcu jeszcze raz narożnik 1. Chodź tylko wtedy, gdy narożnika nie widać ze środka (duże hale, litera L).</li>
+        <li><b>Wysokość</b>: telefon z czujnikiem głębi – celuj w sufit i stuknij. Inny telefon – styk podłogi ze ścianą, potem styk tej ściany z sufitem nad tym punktem.</li>
+        <li><b>Elementy</b>: wybierz typ, celuj w okno/drzwi (górny narożnik, potem przeciwległy dolny) lub w gniazdko i stuknij – apka sama wybiera ścianę. Bez czujnika głębi najpierw stuknij podłogę przy tej ścianie.</li>
       </ol>
+      <p class="small" style="margin:8px 0 0">To jest <b>szkic</b>: pomarańczowe wymiary są orientacyjne. Potem w rzucie klikasz ścianę lub element i wpisujesz wymiar z miarki → zielony. Eksport DXF / raport.</p>
     </div>
     <div class="card" id="arSummary"></div>
   </div>
@@ -935,7 +933,7 @@ function depthWallHit() {
   if (!depthPlane || !depthPlane.vertical || !viewPose) return null; const h = rayPlane(depthPlane.o, depthPlane.n); if (!h) return null;
   h.fit = true; h.n = depthPlane.n; h.t = vlen(vsub([h.x, h.y, h.z], viewPose.o));
   if (AR.origin && S.room.pts.length >= 3) { const uD = vnorm(vcross(depthPlane.n, [0, 1, 0])); let best = null;
-    S.room.pts.forEach((_, k) => { const f = wallFrame(S.room.pts, k); const a0 = fromRoom([0, 0, 0]); const ub = fromRoom([f.u[0], 0, f.u[2]]); const uAR = horiz([ub.x - a0.x, 0, ub.z - a0.z]); const par = Math.abs(vdot(uAR, uD)); if (par < 0.8) return; // kierunek ściany musi zgadzać się z płaszczyzną (±37°)
+    S.room.pts.forEach((_, k) => { const f = wallFrame(S.room.pts, k); if (f.len < 30) return; const a0 = fromRoom([0, 0, 0]); const ub = fromRoom([f.u[0], 0, f.u[2]]); const uAR = horiz([ub.x - a0.x, 0, ub.z - a0.z]); const par = Math.abs(vdot(uAR, uD)); if (par < 0.8) return; // kierunek ściany musi zgadzać się z płaszczyzną (±37°)
       const q = toRoom(h); const rel = [q.x - f.o[0], 0, q.z - f.o[2]]; const along = vdot(rel, f.u); const dist = Math.abs(vdot(rel, f.n)) + Math.max(0, -along - 30, along - f.len - 30); if (!best || dist < best.dist) best = { k, along, dist, len: f.len }; });
     if (best && best.dist < 120) { h.k = best.k; h.along = best.along; h.len = best.len; h.wallDist = best.dist; } }
   return h;
@@ -1065,7 +1063,7 @@ function chooseTarget(surface) {
     return rayFloor() || (surface && !surface.vertical && AR.floorY == null ? surface : null);
   }
   if (arMode === 'height') {
-    const cf = ceilFit(); if (cf && viewPose.d[1] > 0.15 && cf.y - AR.floorY > 1.5 && cf.y - AR.floorY < 4.5) return cf; // sufit z głębi – działa nawet bez punktu bazowego
+    const cf = heightBase ? null : ceilFit(); if (cf && viewPose.d[1] > 0.15 && cf.y - AR.floorY > 1.5 && cf.y - AR.floorY < 4.5) return cf; // sufit z głębi – bez punktu bazowego
     if (!heightBase) return floorTarget(surface);
     const pv = rayPlane(heightBase.o, dynNormal(heightBase.o)); const dw = depthWallHit(); if (dw && (!pv || Math.abs(dw.t - pv.t) > 0.15)) return dw; // prawdziwa ściana z głębi ma pierwszeństwo
     return pv || (surface && surface.y - heightBase.o[1] > 1.5 ? surface : null) || depthHit;
@@ -1105,7 +1103,7 @@ function setArMode(m) {
 function arHint() {
   let h;
   if (armAlign) h = alignFirst ? '<b>Dopasuj szkielet:</b> stuknij <b>drugi</b> narożnik podłogi (poprawi obrót) albo „Gotowe” (🔁).' : '<b>Dopasuj szkielet:</b> celuj w <b>dowolny narożnik podłogi</b>, który masz na szkielecie, i stuknij – szkielet przesunie się do rzeczywistości.';
-  else if (arMode === 'corners') h = AR.closed ? 'Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy.' : AR.corners.length ? `Celownik w <b>narożnik podłogi nr ${AR.corners.length + 1}</b> i stuknij ekran.${AR.corners.length >= 3 ? ' Po ostatnim narożniku <b>stuknij jeszcze raz narożnik 1</b> – apka policzy i skoryguje dryf, i zamknie obrys.' : ''}` : 'Celownik w <b>pierwszy narożnik podłogi</b> (lewy narożnik głównej ściany) i stuknij ekran. Czekaj na <b>zielony</b> celownik – AR musi raz rozpoznać podłogę.';
+  else if (arMode === 'corners') h = AR.closed ? 'Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy.' : AR.corners.length ? `Obróć się (nie chodź) i celuj w <b>narożnik podłogi nr ${AR.corners.length + 1}</b>, stuknij. Pomijaj ościeżnice.${AR.corners.length >= 3 ? ' Po ostatnim <b>stuknij jeszcze raz narożnik 1</b> – obrys się zamknie i wyrówna.' : ''}` : '<b>Stań na środku pokoju i nie chodź</b> – obracaj się. Celownik w <b>pierwszy narożnik podłogi</b> (lewy narożnik głównej ściany) i stuknij. Czekaj na <b>zielony</b> celownik – AR musi raz rozpoznać podłogę. Ościeżnice i listwy pomijaj – liczą się tylko prawdziwe narożniki.';
   else if (arMode === 'height') h = heightBase ? '<b>Krok 2:</b> stój w miejscu, unieś telefon i celuj w styk ściany z sufitem <b>dokładnie nad zielonym punktem</b> (wzdłuż przerywanej linii), stuknij.' : '<b>Krok 1:</b> podejdź blisko (do 1,5 m), celownik w <b>styk podłogi ze ścianą</b> (zielony) i stuknij. Telefon z czujnikiem głębi: możesz od razu celować w <b>sufit</b> i stuknąć.';
   else { const T = TYPES[$('arType').value] || TYPES.inne; const fl = FLOOR_TYPES.includes($('arType').value);
     if (fl) h = `<b>${T.name}</b>: celuj w środek na podłodze i stuknij.`;
@@ -1145,6 +1143,7 @@ function arAddPoint() {
     if (AR.corners.length >= 3 && Math.hypot(p.x - AR.corners[0].x, p.z - AR.corners[0].z) < 0.5) { loopClose(p); return; }
     if (AR.corners.length && Math.hypot(p.x - AR.corners.at(-1).x, p.z - AR.corners.at(-1).z) < 0.15) { toast('Za blisko poprzedniego narożnika.'); return; }
     if (AR.corners.length && Math.hypot(p.x - AR.corners.at(-1).x, p.z - AR.corners.at(-1).z) < 0.25) toast(`Bardzo krótka ściana (${fmt(Math.hypot(p.x - AR.corners.at(-1).x, p.z - AR.corners.at(-1).z) * 100)} cm). Jeśli to ościeżnica lub listwa – Cofnij i pomiń ją.`);
+    if (viewPose) { if (!AR.corners.length) AR.spot = [viewPose.o[0], viewPose.o[2]]; else if (AR.spot && !AR.walkWarned && Math.hypot(viewPose.o[0] - AR.spot[0], viewPose.o[2] - AR.spot[1]) > 1.5) { AR.walkWarned = true; toast('Wskazówka: jeśli widzisz narożniki ze środka pokoju – nie chodź, tylko się obracaj. Każdy metr marszu to dryf szkieletu.'); } }
     const c = { ...p, anchor: null }; AR.corners.push(c); AR.floorY = AR.corners.reduce((a, q) => a + q.y, 0) / AR.corners.length;
     if (anchorsOK) { if (lastHitResult && target.kind === 'surface' && lastHitResult.createAnchor) { lastHitResult.createAnchor().then(a => { c.anchor = a; }).catch(() => { pendingAnchor = { corner: c }; }); } else pendingAnchor = { corner: c }; }
     setArMode('corners'); if (navigator.vibrate) navigator.vibrate(30);
@@ -1290,7 +1289,12 @@ function computeRoomFromCorners(first) {
   AR.origin = { x: c0.x, z: c0.z }; AR.rot = { c: dx / L, s: dz / L, flip: false };
   let pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; });
   if (polyArea(pts) < 0) { AR.rot.flip = true; pts = AR.corners.map(p => { const q = toRoom(p); return { x: q.x, z: q.z }; }); }
-  if (S.room.ortho) { const r = rectify(pts); if (r) pts = r; else if (first) toast('Nie udało się wyrównać do kątów prostych – zostawiam obrys surowy.'); }
+  // mikro-ściany (< 20 cm: ościeżnice, listwy, podwójne stuknięcia) – scalamy końce w środek, dopóki zostają min. 4 narożniki
+  let merged = 0;
+  const mergeShort = () => { for (let guard = 0; guard < 12 && pts.length > 4; guard++) { let k = -1, best = 20; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; const L = Math.hypot(q.x - p.x, q.z - p.z); if (L < best) { best = L; k = i; } }); if (k < 0) break; const q = pts[(k + 1) % pts.length]; pts[k] = { x: (pts[k].x + q.x) / 2, z: (pts[k].z + q.z) / 2 }; pts.splice((k + 1) % pts.length, 1); merged++; } };
+  const dropCollinear = () => { for (let guard = 0; guard < 12 && pts.length > 4; guard++) { let k = -1, best = 10; pts.forEach((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; const L = Math.hypot(b.x - a.x, b.z - a.z) || 1; const d = Math.abs((b.x - a.x) * (a.z - p.z) - (a.x - p.x) * (b.z - a.z)) / L; if (d < best) { best = d; k = i; } }); if (k < 0) break; pts.splice(k, 1); merged++; } };
+  for (let it = 0; it < 3; it++) { mergeShort(); dropCollinear(); if (S.room.ortho) { const r = rectify(pts); if (r) pts = r; else { if (first && it === 0) toast('Nie udało się wyrównać do kątów prostych – zostawiam obrys surowy.'); break; } } const minL = Math.min(...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q.x - p.x, q.z - p.z); })); if (minL >= 20 || pts.length <= 4) break; }
+  if (merged && first) toast(`Pominięto ${merged} mikro-ścian${merged === 1 ? 'ę' : 'y'} (< 20 cm – ościeżnice/listwy).`);
   const typed = {}; if (!first) S.room.pts.forEach((_, k) => { if (S.room.src[k] === 'typed') typed[k] = S.room.lens[k]; });
   S.room.pts = pts.map(p => ({ x: r1(p.x), z: r1(p.z) })); normalizeRoom();
   S.room.lens = {}; S.room.src = {}; S.room.pts.forEach((_, k) => { S.room.lens[k] = r1(edgeLen(k)); S.room.src[k] = 'ar'; });
