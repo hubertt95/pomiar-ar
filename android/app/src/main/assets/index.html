@@ -35,6 +35,10 @@ main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .hint{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px}
 .ovl{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.ovl>*{pointer-events:auto}
 .ovl .chip{background:rgba(255,255,255,.92);color:#111;border-color:transparent}.ovl .chip.on{background:var(--accent);color:#fff}
+.step .btnGuide#btnGuide{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#guide{flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#guide .gh{display:flex;gap:8px;align-items:center}#guide .gh b{flex:1;font-size:16px}
+#guide .gr{display:flex;gap:8px;align-items:center;margin-top:8px}#guide #gDirs .btn{flex:1;color:#fff;border:0}#gLeft{background:#0284c7}#gRight{background:#a21caf}
+#gVal{flex:1;min-width:0;font-size:24px;font-weight:700;border:2px solid var(--accent);border-radius:10px;padding:8px 10px;background:var(--bg)}.guiding .info3d{display:none!important}
 .info3d{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(255,255,255,.95);color:#111;border-radius:8px;padding:8px 10px;font-size:13px;display:none}
 table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;white-space:nowrap}th{color:var(--muted);font-weight:600}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tblwrap{overflow-x:auto}
@@ -107,6 +111,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <div class="field" style="flex:2"><label>Nazwa pomieszczenia</label><input id="rName" placeholder="np. Kuchnia – Kowalscy"></div>
       <div class="field" style="flex:1"><label>Wysokość H [cm]</label><input id="rH" type="number" inputmode="decimal" step="0.1"></div>
     </div>
+    <button class="btn pri big blk btnGuide" style="margin:10px 0">📏 Wpisz wymiary z miarki</button>
     <div class="hint" id="planHint">Stuknij <b>ścianę</b> lub <b>element</b>, aby wpisać wymiar z miarki. <span style="color:#f59e0b">Pomarańczowy</span> = pomiar AR (orientacyjny), <span style="color:#16a34a">zielony</span> = wpisany z miarki, <span style="color:#dc2626">czerwony</span> = brak.</div>
     <div class="chips" style="margin-bottom:8px">
       <button class="chip" id="presetRect">▭ Prostokąt</button>
@@ -139,6 +144,14 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
     <canvas id="c3d"></canvas>
     <div class="ovl"><button class="chip on" id="t3labels">Etykiety</button><button class="chip on" id="t3ceil">Sufit</button><button class="chip" id="t3reset">⟲ Widok</button></div>
     <div class="info3d" id="info3d"></div>
+    <button class="btn pri big btnGuide" id="btnGuide">📏 Wpisz wymiary z miarki</button>
+  </div>
+  <div id="guide" style="display:none">
+    <div class="gh"><b id="gTitle"></b><button class="btn sm" id="gStop" aria-label="Zakończ wpisywanie">✕</button></div>
+    <div class="small muted" id="gInfo"></div>
+    <div class="gr" id="gDirs"><button class="btn big" id="gLeft">◀ W lewo</button><button class="btn big" id="gRight">W prawo ▶</button></div>
+    <div class="gr" id="gForm"><input id="gVal" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="Wymiar w centymetrach"><span>cm</span><button class="btn pri big" id="gOk">Dalej ✓</button></div>
+    <div class="gr"><button class="btn sm" id="gBack">‹ Wstecz</button><button class="btn sm" id="gSkip">Pomiń</button><button class="btn pri big" id="gDone" style="flex:1">Gotowe</button></div>
   </div>
 </section>
 
@@ -438,7 +451,7 @@ function go(step) {
   S.ui.step = step;
   document.querySelectorAll('.step').forEach(s => s.classList.toggle('on', s.id === STEP2SEC[step]));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
-  if (step !== '3d') stop3D();
+  if (step !== '3d') { guideStop(); stop3D(); }
   if (step === '3d') { init3D($('c3d'), $('wrap3d')); build3D(); resetView(); start3D(); }
   if (step === 'report') renderReport();
   if (step === 'plan') { fillPlanFields(); renderPlan(); renderWallList(); }
@@ -458,11 +471,17 @@ function fillPlanFields() { $('rName').value = S.room.name; $('rH').value = S.ro
 function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(); }
 
 /* ---------- edycja obrysu ---------- */
-function setEdgeLength(k, L) {
-  const n = N(), a = S.room.pts[k], b = S.room.pts[(k + 1) % n]; const cur = Math.hypot(b.x - a.x, b.z - a.z) || 1; const dir = [(b.x - a.x) / cur, (b.z - a.z) / cur]; const delta = L - cur;
-  if (S.room.ortho) { const ref = dir[0] * b.x + dir[1] * b.z; S.room.pts.forEach(p => { if (dir[0] * p.x + dir[1] * p.z >= ref - 1e-6) { p.x += dir[0] * delta; p.z += dir[1] * delta; } }); }
-  else { b.x += dir[0] * delta; b.z += dir[1] * delta; }
-  S.room.lens[k] = L; normalizeRoom();
+function setEdgeLength(k, L) { S.room.lens[k] = L; S.room.src[k] = 'typed'; solveOutline(); }
+/** Obrys z długości ścian: kierunki zostają, wpisane z miarki są święte, różnicę domknięcia biorą na siebie ściany niezmierzone (proporcjonalnie do długości).
+ *  Gdy wszystkie są wpisane i się nie domykają (pomyłka albo krzywy pokój) – rysunek domyka się minimalną korektą, wpisane liczby zostają. Zwraca tę niezgodność [cm]. */
+function solveOutline() {
+  const n = N(), P = S.room.pts; const E = P.map((a, k) => { const b = P[(k + 1) % n], c = Math.hypot(b.x - a.x, b.z - a.z) || 1; const typed = edgeSrc(k) === 'typed'; const L = typed ? S.room.lens[k] : c; return { dx: (b.x - a.x) / c, dz: (b.z - a.z) / c, L, typed, w: L * (typed ? 1e-5 : 1) }; });
+  const add = () => { let rx = 0, rz = 0, a = 0, b = 0, d = 0; for (const e of E) { rx += e.dx * e.L; rz += e.dz * e.L; a += e.w * e.dx * e.dx; b += e.w * e.dx * e.dz; d += e.w * e.dz * e.dz; } const det = a * d - b * b; if (Math.abs(det) < 1e-12) return; const lx = (d * rx - b * rz) / det, lz = (a * rz - b * rx) / det; for (const e of E) e.nl = e.L - e.w * (e.dx * lx + e.dz * lz); };
+  add(); if (E.some(e => !(e.nl > 3))) { for (const e of E) e.w = e.L; add(); } // nie dopuszczamy ścian zerowych/ujemnych
+  if (E.some(e => !(e.nl > 0))) return 0;
+  let x = P[0].x, z = P[0].z; const out = []; for (const e of E) { out.push({ x, z }); x += e.dx * e.nl; z += e.dz * e.nl; } S.room.pts = out;
+  E.forEach((e, k) => { if (!e.typed && S.room.lens[k] != null) S.room.lens[k] = r1(e.nl); });
+  normalizeRoom(); return r1(E.reduce((m, e) => m + (e.typed ? Math.abs(e.nl - e.L) : 0), 0));
 }
 function remapAfterTopology(mapIdx) {
   const nl = {}, ns = {}; for (const [k, v] of Object.entries(S.room.lens)) { const nk = mapIdx(+k); if (nk >= 0) { nl[nk] = v; ns[nk] = S.room.src[k]; } } S.room.lens = nl; S.room.src = ns;
@@ -636,7 +655,54 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('fCan
 /* ---------- 3D przełączniki ---------- */
 $('t3labels').onclick = e => { S.ui.showLabels = !S.ui.showLabels; e.target.classList.toggle('on', S.ui.showLabels); build3D(); persist(); };
 $('t3ceil').onclick = e => { S.ui.showCeil = !S.ui.showCeil; e.target.classList.toggle('on', S.ui.showCeil); build3D(); persist(); };
-$('t3reset').onclick = () => { build3D(null); resetView(); };
+$('t3reset').onclick = () => { build3D(null); if (guide) guideView(); else resetView(); };
+
+/* ---------- prowadzone wpisywanie wymiarów z miarki: krawędź → kierunek → wartość → następna krawędź … aż do pełnego obrysu ---------- */
+let guide = null; // {phase:'pick'|'dir'|'enter'|'H'|'done', k, start, dir, i, hist:[]}
+const guideNum = () => { const v = parseFloat($('gVal').value.trim().replace(/\s/g, '').replace(',', '.')); return v > 0 ? v : null; };
+function guideStart() { guide = { phase: 'pick', k: -1, dir: 0, i: 0, hist: [] }; if (S.ui.step !== '3d') go('3d'); $('wrap3d').classList.add('guiding'); guideRender(); }
+function guideStop() { if (!guide) return; guide = null; $('guide').style.display = 'none'; $('btnGuide').style.display = ''; $('wrap3d').classList.remove('guiding'); setGuide3D(null); build3D(null); viewGoal(null); }
+function guideView() { setGuide3D(guide); build3D(null); viewGoal(guide.phase === 'dir' || guide.phase === 'enter' ? guide.k : -1); }
+function guideRender() {
+  const g = guide, n = N(); $('guide').style.display = 'block'; $('btnGuide').style.display = 'none';
+  $('gDirs').style.display = g.phase === 'dir' ? 'flex' : 'none'; $('gForm').style.display = g.phase === 'enter' || g.phase === 'H' ? 'flex' : 'none';
+  $('gBack').style.display = g.phase === 'pick' ? 'none' : ''; $('gSkip').style.display = g.phase === 'enter' || g.phase === 'H' ? '' : 'none'; $('gDone').style.display = g.phase === 'done' ? '' : 'none'; $('gInfo').textContent = '';
+  if (g.phase === 'pick') $('gTitle').textContent = 'Stuknij krawędź, od której zaczynasz';
+  if (g.phase === 'dir') { $('gTitle').textContent = `Ściana ${g.k + 1} (${names()[g.k]}) – w którą stronę mierzysz dalej?`; $('gInfo').textContent = 'Patrząc na tę ścianę ze środka pokoju. Możesz też stuknąć strzałkę.'; }
+  if (g.phase === 'enter' || g.phase === 'H') {
+    const H = g.phase === 'H'; const src = H ? hSrcOf() : edgeSrc(g.k), cur = H ? S.room.H : (S.room.lens[g.k] ?? edgeLen(g.k));
+    $('gTitle').textContent = H ? 'Na koniec: wysokość pomieszczenia' : `Ściana ${g.k + 1} (${names()[g.k]}) · ${g.i + 1} z ${n}`;
+    $('gInfo').textContent = src === 'typed' ? `Wpisane wcześniej: ${fmt(cur)} cm` : src === 'ar' ? `Pomiar AR: ok. ${fmt(cur)} cm` : 'Brak pomiaru';
+    $('gVal').value = src === 'typed' ? String(r1(cur)).replace('.', ',') : ''; $('gVal').placeholder = src === 'ar' ? 'ok. ' + fmt(cur) : 'cm'; $('gVal').focus({ preventScroll: true }); $('gVal').select(); g.warn = null;
+  }
+  if (g.phase === 'done') {
+    const left = S.room.pts.filter((_, k) => edgeSrc(k) !== 'typed').length; const bad = left ? 0 : solveOutline(); $('gVal').blur();
+    $('gTitle').textContent = left ? `Koniec obejścia – bez wymiaru: ${left}` : 'Obrys kompletny ✓';
+    $('gInfo').textContent = left ? 'Pominięte krawędzie zostały pomarańczowe. Możesz je stuknąć i wpisać później.' : bad > 1 ? `Uwaga: wpisane wymiary nie domykają się o ${fmt(bad)} cm. Sprawdź je – albo ściany nie są pod kątem prostym.` : 'Wszystkie ściany wpisane z miarki.';
+    rerender();
+  }
+  guideView();
+}
+function guidePick(k) { if (!guide || (guide.phase !== 'pick' && guide.phase !== 'dir')) return; guide.k = guide.start = k; guide.phase = 'dir'; guideRender(); }
+function guideDir(d) { if (!guide || guide.phase !== 'dir') return; guide.dir = d; guide.phase = 'enter'; guideRender(); }
+function guideNext() { const g = guide; if (g.phase === 'H') g.phase = 'done'; else { g.i++; if (g.i >= N()) g.phase = hSrcOf() === 'typed' ? 'done' : 'H'; else g.k = (g.k + g.dir + N()) % N(); } guideRender(); }
+const guideSnap = () => guide.hist.push({ phase: guide.phase, k: guide.k, i: guide.i, room: JSON.stringify(S.room) });
+function guideOk() {
+  const g = guide; if (!g || (g.phase !== 'enter' && g.phase !== 'H')) return; const v = guideNum(); if (!v) { toast('Wpisz wymiar w cm'); return; }
+  const H = g.phase === 'H', src = H ? hSrcOf() : edgeSrc(g.k), cur = H ? S.room.H : edgeLen(g.k);
+  if (src === 'ar' && Math.abs(v - cur) > Math.max(20, cur * 0.2) && g.warn !== v) { g.warn = v; $('gInfo').textContent = `Na pewno ${fmt(v)} cm? AR pokazało ok. ${fmt(cur)}. Jeśli tak, zatwierdź jeszcze raz.`; return; }
+  guideSnap(); if (H) { S.room.H = v; S.room.Hlocked = true; S.room.Hsrc = 'typed'; } else setEdgeLength(g.k, v);
+  if (navigator.vibrate) navigator.vibrate(15); rerender(); guideNext();
+}
+function guideBack() {
+  const g = guide; if (!g) return; const h = g.hist.pop();
+  if (h) { S.room = JSON.parse(h.room); g.phase = h.phase; g.k = h.k; g.i = h.i; rerender(); } else g.phase = g.phase === 'enter' ? 'dir' : 'pick';
+  guideRender();
+}
+document.querySelectorAll('.btnGuide').forEach(b => b.onclick = guideStart);
+$('gLeft').onclick = () => guideDir(-1); $('gRight').onclick = () => guideDir(1); $('gBack').onclick = guideBack; $('gSkip').onclick = () => { guideSnap(); guideNext(); }; $('gOk').onclick = guideOk; $('gStop').onclick = guideStop; $('gDone').onclick = guideStop;
+['gOk', 'gSkip', 'gBack'].forEach(id => $(id).addEventListener('pointerdown', e => e.preventDefault())); // klawiatura zostaje otwarta między krawędziami
+$('gVal').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); guideOk(); } });
 
 /* ---------- raport, eksport ---------- */
 function elRows() { return S.elements.map(e => { const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; return { e, T, surf: e.surf, pw, ph, left: x0, right: pw - x1, bottom: y0, top: ph - y1 }; }); }
@@ -697,7 +763,27 @@ function bbox() { const xs = S.room.pts.map(p => p.x), zs = S.room.pts.map(p => 
 function resetView() { resize(); const { W, D, H } = bbox(); orbit.target.set(W / 2, H / 2, D / 2); orbit.theta = 0.45; orbit.phi = 1.15; orbit.r = Math.max(W, D, H) * 1.55 * Math.max(1, 1.15 / (camera?.aspect || 1)); }
 function start3D() { if (running) return; running = true; loop(); }
 function stop3D() { running = false; }
-function loop() { if (!running) return; updateCam(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+/* prowadzone wymiary: podświetlona krawędź, strzałki kierunku, płynne ustawianie kamery */
+let guide3 = null, camGoal = null, arrowSegs = [];
+function setGuide3D(g) { guide3 = g ? { phase: g.phase, k: g.k, dir: g.dir } : null; }
+/** k ≥ 0: patrzymy na ścianę k od środka pokoju, z góry – wtedy lewo/prawo na ekranie = lewo/prawo w pokoju. k = -1: cały pokój z góry. null: bez zmian. */
+function viewGoal(k) {
+  if (k == null) { camGoal = null; return; } const { W, D, H } = bbox(); const R = Math.hypot(W, D, H * 0.6) / 2; const asp = Math.min(1, camera?.aspect || 1);
+  let theta = orbit.theta; if (k >= 0) { const f = wallFrame(S.room.pts, k); theta = Math.atan2(f.n[0], f.n[2]); }
+  while (theta - orbit.theta > Math.PI) theta -= 2 * Math.PI; while (theta - orbit.theta < -Math.PI) theta += 2 * Math.PI;
+  camGoal = { theta, phi: 0.62, r: R / Math.sin(25 * Math.PI / 180) / asp * 0.95, t: new THREE.Vector3(W / 2, H * 0.2, D / 2) };
+}
+function stepCam() { const g = camGoal; if (!g) return; const e = 0.16; orbit.theta += (g.theta - orbit.theta) * e; orbit.phi += (g.phi - orbit.phi) * e; orbit.r += (g.r - orbit.r) * e; orbit.target.lerp(g.t, e); if (Math.abs(g.theta - orbit.theta) < 1e-3 && Math.abs(g.r - orbit.r) < 1) camGoal = null; }
+function guideMeshes() {
+  arrowSegs = []; const g = guide3; if (!g || !(g.k >= 0) || (g.phase !== 'dir' && g.phase !== 'enter')) return; const f = wallFrame(S.room.pts, g.k); const { W, D } = bbox(); const w = Math.max(5, Math.min(14, Math.max(W, D) * 0.018));
+  const at = (al, off, y) => [f.o[0] + f.u[0] * al + f.n[0] * off, y, f.o[2] + f.u[2] * al + f.n[2] * off];
+  const flat = (pts, color) => { const pos = pts.flat(), idx = []; for (let i = 1; i < pts.length - 1; i++) idx.push(0, i, i + 1); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); const m = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false, transparent: true })); m.renderOrder = 8; roomGroup.add(m); };
+  flat([at(0, -w / 2, 1), at(f.len, -w / 2, 1), at(f.len, w / 2, 1), at(0, w / 2, 1)], 0xfacc15);
+  const arrow = (a0, a1, color, d) => { const s = Math.sign(a1 - a0), off = w * 3.2, hd = Math.min(w * 3.2, Math.abs(a1 - a0) * 0.5), a2 = a1 - s * hd; flat([at(a0, off - w * .6, 2), at(a2, off - w * .6, 2), at(a2, off + w * .6, 2), at(a0, off + w * .6, 2)], color); flat([at(a2, off - w * 1.7, 2), at(a1, off, 2), at(a2, off + w * 1.7, 2)], color); arrowSegs.push({ a: at(a0, off, 2), b: at(a1, off, 2), d }); };
+  if (g.phase === 'dir') { arrow(f.len / 2 - w, f.len * 0.03, 0x0284c7, -1); arrow(f.len / 2 + w, f.len * 0.97, 0xc026d3, 1); }
+  else { const c = g.dir > 0 ? 0xc026d3 : 0x0284c7; if (g.dir > 0) arrow(f.len * 0.05, f.len * 0.95, c, 1); else arrow(f.len * 0.95, f.len * 0.05, c, -1); }
+}
+function loop() { if (!running) return; stepCam(); updateCam(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 function updateCam() { const t = orbit.target, r = orbit.r; camera.position.set(t.x + r * Math.sin(orbit.phi) * Math.sin(orbit.theta), t.y + r * Math.cos(orbit.phi), t.z + r * Math.sin(orbit.phi) * Math.cos(orbit.theta)); camera.lookAt(t); }
 
 const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
@@ -750,7 +836,7 @@ function build3D(sel) {
   // podłoga / sufit
   const tris = earClip(room.pts);
   for (const [surf, col] of [['floor', 0xb9a888], ['ceil', 0xf0eee8]]) {
-    if (surf === 'ceil' && !S.ui.showCeil) continue; const pos = [], idx = [];
+    if (surf === 'ceil' && (!S.ui.showCeil || guide3)) continue; const pos = [], idx = [];
     room.pts.forEach(p => pos.push(...surfToWorld(room, surf, p.x, p.z, 0))); tris.forEach(t => idx.push(...t)); if (surf === 'floor') idx.reverse();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); roomGroup.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, side: THREE.FrontSide })));
   }
@@ -771,9 +857,9 @@ function build3D(sel) {
     if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(2, e.w / 2); for (let i = 0; i < 24; i++) pts.push([e.x + r * Math.cos(i / 24 * 6.2832), e.y + r * Math.sin(i / 24 * 6.2832)]); }
     const mesh = new THREE.Mesh(polyGeom(e.surf, pts, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.color), side: THREE.DoubleSide, transparent: true, opacity: selected === e.id ? 1 : 0.8 })); mesh.userData.elId = e.id; roomGroup.add(mesh); pickables.push(mesh);
     const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => V3(surfToWorld(S.room, e.surf, x, y, 1.5)))), new THREE.LineBasicMaterial({ color: selected === e.id ? 0xffff00 : 0x111111 })); roomGroup.add(edge);
-    if (S.ui.showLabels) { const cx = T.kind === 'rect' ? e.x + e.w / 2 : e.x, cy = T.kind === 'rect' ? e.y + e.h / 2 : e.y; const lb = makeLabel(e.name, 'rgba(255,255,255,.92)', '#111', 11); lb.position.copy(V3(surfToWorld(S.room, e.surf, cx, cy, 6))); roomGroup.add(lb); }
+    if (S.ui.showLabels && !guide3) { const cx = T.kind === 'rect' ? e.x + e.w / 2 : e.x, cy = T.kind === 'rect' ? e.y + e.h / 2 : e.y; const lb = makeLabel(e.name, 'rgba(255,255,255,.92)', '#111', 11); lb.position.copy(V3(surfToWorld(S.room, e.surf, cx, cy, 6))); roomGroup.add(lb); }
   });
-  scene.add(roomGroup); showDims(S.elements.find(x => x.id === selected));
+  guideMeshes(); scene.add(roomGroup); showDims(S.elements.find(x => x.id === selected));
 }
 function showDims(e) {
   const info = $('info3d'); if (!e) { info.style.display = 'none'; return; }
@@ -790,7 +876,7 @@ function showDims(e) {
 }
 function bindControls() {
   const P = new Map(); let g = null, down = null;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) { down = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; g = { mode: e.button === 2 ? 'pan' : 'rot', x: e.clientX, y: e.clientY }; } else if (P.size === 2) { const [a, b] = [...P.values()]; g = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), r0: orbit.r, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; down = null; } });
+  cv.addEventListener('pointerdown', e => { camGoal = null; cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) { down = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; g = { mode: e.button === 2 ? 'pan' : 'rot', x: e.clientX, y: e.clientY }; } else if (P.size === 2) { const [a, b] = [...P.values()]; g = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), r0: orbit.r, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; down = null; } });
   cv.addEventListener('pointermove', e => {
     if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
     if (g.mode === 'rot' && P.size === 1) { orbit.theta -= (e.clientX - g.x) * 0.006; orbit.phi = Math.max(0.05, Math.min(Math.PI - 0.05, orbit.phi - (e.clientY - g.y) * 0.006)); g.x = e.clientX; g.y = e.clientY; }
@@ -804,13 +890,14 @@ function bindControls() {
   function pick(e) {
     const r = cv.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top;
     raycaster.setFromCamera(new THREE.Vector2((px / r.width) * 2 - 1, -(py / r.height) * 2 + 1), camera);
-    const hit = raycaster.intersectObjects(pickables, false)[0];
+    const hit = guide3 ? null : raycaster.intersectObjects(pickables, false)[0];
     if (hit) { const id = hit.object.userData.elId; build3D(id); handlers.onElement?.(S.elements.find(x => x.id === id)); return; }
     // krawędzie: odległość na ekranie od rzutu odcinka
     const toS = p => { const v = V3(p).project(camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * r.width, y: (1 - v.y) / 2 * r.height }; };
+    if (guide3?.phase === 'dir') for (const s of arrowSegs) { const A = toS(s.a), B = toS(s.b); if (A && B && dist2seg(px, py, A.x, A.y, B.x, B.y) < 20) { handlers.onDir?.(s.d); return; } }
     const room = S.room, n = room.pts.length, H = room.H; let best = null;
     const test = (a, b, id) => { const A = toS(a), B = toS(b); if (!A || !B) return; const d = dist2seg(px, py, A.x, A.y, B.x, B.y); if (d < 22 && (!best || d < best.d)) best = { d, id }; };
-    for (let k = 0; k < n; k++) { const a = room.pts[k], b = room.pts[(k + 1) % n]; test([a.x, 0, a.z], [b.x, 0, b.z], { kind: 'edge', k }); test([a.x, H, a.z], [b.x, H, b.z], { kind: 'edge', k }); test([a.x, 0, a.z], [a.x, H, a.z], { kind: 'H' }); }
+    for (let k = 0; k < n; k++) { const a = room.pts[k], b = room.pts[(k + 1) % n]; test([a.x, 0, a.z], [b.x, 0, b.z], { kind: 'edge', k }); test([a.x, H, a.z], [b.x, H, b.z], { kind: 'edge', k }); if (!guide3) test([a.x, 0, a.z], [a.x, H, a.z], { kind: 'H' }); }
     build3D(null); if (best) handlers.onEdge?.(best.id);
   }}
 
@@ -1384,7 +1471,7 @@ window.__ar = { AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, dept
   let d = null; try { const ls = localStorage.getItem('pomiarAR.v3'); if (ls) d = JSON.parse(ls); } catch (e) { }
   // import z aplikacji natywnej (Android): #import=<base64url JSON projektu>
   try { const m = location.hash.match(/^#import=([A-Za-z0-9_\-]+=*)$/); if (m) { const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); const txt = decodeURIComponent(escape(atob(b64))); const imp = JSON.parse(txt); if (imp && imp.room && imp.v === 3) { d = Object.assign(DEFAULT(), imp); d.ui = Object.assign(DEFAULT().ui, { step: 'plan' }); d.room.pts.forEach(p => { p.x = r1(p.x); p.z = r1(p.z); }); const n = d.room.pts.length; d.room.lens = d.room.lens || {}; d.room.src = d.room.src || {}; for (let k = 0; k < n; k++) { if (d.room.lens[k] == null) { const a = d.room.pts[k], b = d.room.pts[(k + 1) % n]; d.room.lens[k] = r1(Math.hypot(b.x - a.x, b.z - a.z)); d.room.src[k] = 'ar'; } } (d.elements || []).forEach(e => { e.id = e.id || uid(); e.fromAR = true; }); try { localStorage.setItem('pomiarAR.v3', JSON.stringify(d)); window.PacekAndroid?.imported?.(); } catch (e) { } history.replaceState(null, '', location.pathname); console.log('PACEK_IMPORT_OK ścian=' + n); setTimeout(() => toast('Pomiar wczytany z aplikacji AR – wpisz wymiary z miarki.'), 600); } } } catch (e) { console.warn('import', e); }
-  setPickHandlers({ onEdge: id => openLen(id.kind === 'H' ? { kind: 'H' } : { kind: 'edge', k: id.k }), onElement: e => e && openQuick(e) });
+  setPickHandlers({ onEdge: id => guide ? (id.kind === 'edge' ? guidePick(id.k) : 0) : openLen(id.kind === 'H' ? { kind: 'H' } : { kind: 'edge', k: id.k }), onElement: e => e && openQuick(e), onDir: d => guideDir(d) });
   boot(d); checkAR();
 })();
 
