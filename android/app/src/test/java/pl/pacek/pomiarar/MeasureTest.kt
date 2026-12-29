@@ -110,15 +110,18 @@ class MeasureTest {
         val e = m.elements.single(); assertEquals("w0", e.surf); assertEquals(100.0, e.x, 3.0); assertEquals(40.0, e.y, 3.0)
     }
 
-    @Test fun microWallsMerged() {
-        val m = Measure()
-        val taps = listOf(0.0 to 0.0, 1.0 to 0.0, 1.12 to 0.0, 1.12 to 0.15, 3.0 to 0.0, 3.0 to 1.2, 2.0 to 1.2, 1.85 to 1.2, 1.85 to 1.05, 0.0 to 1.2)
-        val c = V3(1.5, 0.0, 0.6)
-        for ((x, z) in taps) tapAt(m, c, V3(x, floorY, z))
-        assertTrue(tapAt(m, c, V3(0.0, floorY, 0.0)))
-        assertEquals(4, m.roomPts.size)
-        assertEquals(300.0, m.wallFrame(0).len, 3.0); assertEquals(120.0, m.wallFrame(1).len, 3.0)
+    /** wypustki 15, 8 i 6 cm (też tuż przy narożniku 1), celowanie z błędem do 1,5 cm, pokój obrócony */
+    @Test fun smallJogsKept() {
+        for (d in listOf(0.15, 0.08, 0.06)) for (seed in 1..20) {
+            val r = java.util.Random(seed.toLong()); val e = { (r.nextDouble() - 0.5) * 0.03 }
+            val pts = listOf(0.0 to 0.0, 2.0 to 0.0, 2.0 to d, 2.3 to d, 2.3 to 0.0, 4.2 to 0.0, 4.2 to 3.5, d to 3.5, d to 0.3, 0.0 to 0.3)
+            val w = pts.map { moved(V3(it.first, floorY, it.second), 0.6, 0.5, -1.0) }; val c = moved(cam(), 0.6, 0.5, -1.0)
+            val m = Measure(); for ((i, q) in w.withIndex()) if (!tapAt(m, c, V3(q.x + e(), floorY, q.z + e()))) throw AssertionError("d=$d seed=$seed narożnik ${i + 1}: " + m.liveText())
+            assertTrue(!m.closed); assertTrue(tapAt(m, c, w[0])); assertTrue(m.closed)
+            assertEquals(10, m.roomPts.size); val err = w.maxOf { q -> m.roomPts.minOf { m.fromRoom(it).hdist(q) } }; if (err > 0.05) throw AssertionError("d=$d seed=$seed błąd $err")
+        }
     }
+    @Test fun pointOnSameWallRejected() { val m = Measure(); tapAt(m, cam(), V3(0.0, floorY, 0.0)); tapAt(m, cam(), V3(2.0, floorY, 0.0)); assertTrue(!tapAt(m, cam(), V3(2.2, floorY, 0.01))); assertEquals(2, m.corners.size) }
 
     @Test fun exportRoundTrip() {
         val m = Measure(); buildRoom(m)

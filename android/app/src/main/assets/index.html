@@ -116,6 +116,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
     <div class="chips" style="margin-bottom:8px">
       <button class="chip" id="presetRect">▭ Prostokąt</button>
       <button class="chip" id="presetL">┗ Kształt L</button>
+      <button class="chip" id="addBump">⊓ Wypustka / wnęka</button>
       <button class="chip" id="addVertex">＋ Narożnik na krawędzi</button>
       <button class="chip" id="delVertex">－ Usuń narożnik</button>
       <label class="chip"><input type="checkbox" id="orthoChk" checked> kąty proste</label>
@@ -202,7 +203,16 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
 <div class="sheet" id="lenSheet"><div class="box">
   <h2 id="lsTitle">Wymiar</h2><p class="small muted" id="lsInfo"></p>
   <div class="field"><label>Rzeczywisty wymiar [cm]</label><input id="lsVal" type="number" inputmode="decimal" step="0.1"></div>
-  <div class="row" style="margin-top:12px"><button class="btn" id="lsFree">Zwolnij</button><span style="flex:1"></span><button class="btn" id="lsCancel">Anuluj</button><button class="btn pri" id="lsApply">Zastosuj</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="lsBump">⊓ Wypustka / wnęka</button><button class="btn" id="lsFree">Zwolnij</button><span style="flex:1"></span><button class="btn" id="lsCancel">Anuluj</button><button class="btn pri" id="lsApply">Zastosuj</button></div>
+</div></div>
+<!-- Arkusz: wypustka / wnęka na ścianie -->
+<div class="sheet" id="bumpSheet"><div class="box">
+  <h2 id="bpTitle">Wypustka</h2>
+  <div class="chips" style="margin-bottom:8px"><button class="chip on" id="bpOut">⊓ Wystaje do pokoju</button><button class="chip" id="bpIn">⊔ Wnęka w ścianie</button></div>
+  <div class="chips" style="margin-bottom:6px"><button class="chip on" id="bpL">od lewej</button><button class="chip" id="bpR">od prawej</button></div>
+  <div class="row"><div class="field"><label id="bpXl">Odległość od lewej [cm]</label><input id="bpX" type="text" inputmode="decimal" placeholder="0 = w narożniku"></div><div class="field"><label>Szerokość [cm]</label><input id="bpW" type="text" inputmode="decimal"></div><div class="field"><label>Głębokość [cm]</label><input id="bpD" type="text" inputmode="decimal"></div></div>
+  <p class="small muted" style="margin-top:6px">Stojąc przodem do ściany. Wpisz 0, jeśli zaczyna się w samym narożniku.</p>
+  <div class="row" style="margin-top:12px"><span style="flex:1"></span><button class="btn" id="bpCancel">Anuluj</button><button class="btn pri" id="bpOk">Dodaj</button></div>
 </div></div>
 <!-- Arkusz: szybkie wymiary elementu -->
 <div class="sheet" id="quickSheet"><div class="box">
@@ -468,7 +478,7 @@ $('presetRect').onclick = () => setPreset('rect'); $('presetL').onclick = () => 
 $('addVertex').onclick = () => { if (planSel?.kind === 'edge') addVertexOnEdge(planSel.k); else toast('Najpierw stuknij krawędź w rzucie'); };
 $('delVertex').onclick = () => { if (planSel?.kind === 'vertex') removeVertex(planSel.i); else toast('Najpierw stuknij narożnik w rzucie'); };
 function fillPlanFields() { $('rName').value = S.room.name; $('rH').value = S.room.H; $('orthoChk').checked = S.room.ortho; $('hdrTitle').textContent = S.room.name ? 'Pacek Furniture · ' + S.room.name : 'Pacek Furniture · Pomiar AR'; }
-function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(); }
+function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(); if (S.ui.step === '3d') build3D(); }
 
 /* ---------- edycja obrysu ---------- */
 function setEdgeLength(k, L) { S.room.lens[k] = L; S.room.src[k] = 'typed'; solveOutline(); }
@@ -507,8 +517,8 @@ function removeVertex(i) {
 let lenTarget = null;
 function openLen(t) {
   lenTarget = t;
-  if (t.kind === 'H') { $('lsTitle').textContent = 'Wysokość pomieszczenia'; $('lsInfo').textContent = S.room.Hlocked ? `${srcLabel(hSrcOf())}: ${fmt(S.room.H)} cm. Wpisz wartość z miarki.` : `Domyślna: ${fmt(S.room.H)} cm (brak pomiaru).`; $('lsVal').value = S.room.H; $('lsFree').style.display = S.room.Hlocked ? '' : 'none'; }
-  else { const k = t.k; const locked = S.room.lens[k] != null; $('lsTitle').textContent = `${surfName('w' + k)} – długość`; $('lsInfo').textContent = locked ? `${srcLabel(edgeSrc(k))}: ${fmt(S.room.lens[k])} cm. Wpisz wartość z miarki.` : `Obecnie ${fmt(edgeLen(k))} cm (brak pomiaru).`; $('lsVal').value = r1(locked ? S.room.lens[k] : edgeLen(k)); $('lsFree').style.display = locked ? '' : 'none'; }
+  if (t.kind === 'H') { $('lsTitle').textContent = 'Wysokość pomieszczenia'; $('lsInfo').textContent = S.room.Hlocked ? `${srcLabel(hSrcOf())}: ${fmt(S.room.H)} cm. Wpisz wartość z miarki.` : `Domyślna: ${fmt(S.room.H)} cm (brak pomiaru).`; $('lsVal').value = S.room.H; $('lsFree').style.display = S.room.Hlocked ? '' : 'none'; $('lsBump').style.display = 'none'; }
+  else { $('lsBump').style.display = ''; const k = t.k; const locked = S.room.lens[k] != null; $('lsTitle').textContent = `${surfName('w' + k)} – długość`; $('lsInfo').textContent = locked ? `${srcLabel(edgeSrc(k))}: ${fmt(S.room.lens[k])} cm. Wpisz wartość z miarki.` : `Obecnie ${fmt(edgeLen(k))} cm (brak pomiaru).`; $('lsVal').value = r1(locked ? S.room.lens[k] : edgeLen(k)); $('lsFree').style.display = locked ? '' : 'none'; }
   $('lenSheet').classList.add('on'); setTimeout(() => { $('lsVal').focus(); $('lsVal').select(); }, 50);
 }
 $('lsApply').onclick = () => { const v = +$('lsVal').value; if (!(v > 1)) { toast('Podaj wymiar w cm'); return; } if (lenTarget.kind === 'H') { S.room.H = v; S.room.Hlocked = true; S.room.Hsrc = 'typed'; } else { setEdgeLength(lenTarget.k, v); S.room.src[lenTarget.k] = 'typed'; } $('lenSheet').classList.remove('on'); rerender(); toast('Wymiar zapisany ✓'); };
@@ -516,6 +526,27 @@ $('lsFree').onclick = () => { if (lenTarget.kind === 'H') { S.room.Hlocked = fal
 $('lsCancel').onclick = () => $('lenSheet').classList.remove('on');
 $('lsVal').addEventListener('keydown', e => { if (e.key === 'Enter') $('lsApply').onclick(); });
 $('lenSheet').addEventListener('click', e => { if (e.target === $('lenSheet')) $('lenSheet').classList.remove('on'); });
+
+/* ---------- wypustka / wnęka wpisywana z miarki ---------- */
+/** x od lewej, w szerokość, d głębokość (+ do pokoju, − w ścianę) [cm]. Zwraca komunikat błędu albo null. */
+function addBump(k, x, w, d) {
+  const n = N(), P = S.room.pts, f = wallFrame(P, k), len = f.len; const src = edgeSrc(k), at = (al, off) => ({ x: r1(f.o[0] + f.u[0] * al + f.n[0] * off), z: r1(f.o[2] + f.u[2] * al + f.n[2] * off) });
+  if (x < 2) x = 0; if (Math.abs(len - x - w) < 2) w = len - x; if (x + w > len + 0.1) return `Nie mieści się: ściana ma ${fmt(len)} cm.`; const L = x > 0, R = x + w < len; if (!L && !R) return 'To cała ściana – zmień jej położenie, wpisując długości ścian obok.';
+  const prev = (k + n - 1) % n, next = (k + 1) % n; if ((!L && edgeLen(prev) - d < 3) || (!R && edgeLen(next) - d < 3)) return 'Za głęboka – sąsiednia ściana jest krótsza.';
+  const segs = []; if (L) segs.push({ p: P[k], a: 0, l: x, s: 'typed' }, { p: at(x, 0), l: Math.abs(d), s: 'typed' }); segs.push({ p: at(x, d), a: x, l: w, s: 'typed' }); if (R) segs.push({ p: at(x + w, d), l: Math.abs(d), s: 'typed' }, { p: at(x + w, 0), a: x + w, l: len - x - w, s: src });
+  const lens = { ...S.room.lens }, srcs = { ...S.room.src }; if (!L && lens[prev] != null) lens[prev] = r1(lens[prev] - d); if (!R && lens[next] != null) lens[next] = r1(lens[next] - d);
+  const m = segs.length, mp = j => j < k ? j : j > k ? j + m - 1 : -1; const out = []; P.forEach((p, i) => { if (i === k) out.push(...segs.map(s => ({ ...s.p }))); else out.push(i === next && !R ? at(len, d) : { ...p }); });
+  const nl = {}, ns = {}; for (let j = 0; j < n; j++) if (j !== k && lens[j] != null) { nl[mp(j)] = lens[j]; ns[mp(j)] = srcs[j]; } segs.forEach((s, i) => { if (s.s !== 'none') { nl[k + i] = r1(s.l); ns[k + i] = s.s; } });
+  S.elements.forEach(e => { if (e.surf[0] !== 'w') return; const j = +e.surf.slice(1); if (j !== k) { if (j === next && !R) e.x = r1(e.x - d); e.surf = 'w' + mp(j); return; } const c = e.x + ((TYPES[e.type] || TYPES.inne).kind === 'rect' ? e.w / 2 : 0); let i = segs.findIndex(s => s.a != null && c >= s.a && c <= s.a + s.l); if (i < 0) i = segs.findLastIndex(s => s.a != null); e.x = r1(e.x - segs[i].a); e.surf = 'w' + (k + i); });
+  S.room.pts = out; S.room.lens = nl; S.room.src = ns; normalizeRoom(); planSel = null; return null;
+}
+let bump = null; const plNum = id => { const v = parseFloat($(id).value.trim().replace(',', '.')); return isNaN(v) ? null : v; };
+function openBump(k) { bump = { k, out: true, left: true }; $('lenSheet').classList.remove('on'); $('bpTitle').textContent = surfName('w' + k); ['bpX', 'bpW', 'bpD'].forEach(i => $(i).value = ''); bumpChips(); $('bumpSheet').classList.add('on'); setTimeout(() => $('bpX').focus(), 50); }
+function bumpChips() { $('bpOut').classList.toggle('on', bump.out); $('bpIn').classList.toggle('on', !bump.out); $('bpL').classList.toggle('on', bump.left); $('bpR').classList.toggle('on', !bump.left); $('bpXl').textContent = `Odległość od ${bump.left ? 'lewej' : 'prawej'} [cm]`; }
+$('bpOut').onclick = () => { bump.out = true; bumpChips(); }; $('bpIn').onclick = () => { bump.out = false; bumpChips(); }; $('bpL').onclick = () => { bump.left = true; bumpChips(); }; $('bpR').onclick = () => { bump.left = false; bumpChips(); };
+$('bpCancel').onclick = () => $('bumpSheet').classList.remove('on'); $('lsBump').onclick = () => openBump(lenTarget.k);
+$('addBump').onclick = () => { if (planSel?.kind === 'edge') openBump(planSel.k); else toast('Najpierw stuknij ścianę na rzucie'); };
+$('bpOk').onclick = () => { const x = plNum('bpX') ?? 0, w = plNum('bpW'), d = plNum('bpD'); if (!(w > 0) || !(d > 0) || x < 0) { toast('Wpisz szerokość i głębokość w cm'); return; } const err = addBump(bump.k, bump.left ? x : edgeLen(bump.k) - x - w, w, bump.out ? d : -d); if (err) { toast(err); return; } $('bumpSheet').classList.remove('on'); rerender(); if (S.ui.step === '3d') build3D(null); toast(bump.out ? 'Wypustka dodana ✓' : 'Wnęka dodana ✓'); };
 
 /* ---------- rzut 2D ---------- */
 const plan = $('plan'), pctx = plan.getContext('2d'), planWrap = $('planWrap');
@@ -1464,7 +1495,7 @@ function renderArSummary() {
   el.innerHTML = AR.closed || Object.values(S.room.src).includes('ar') ? `<h3>Ostatni pomiar</h3><p>Ścian: <b>${N()}</b> · z miarki <b>${st.done}/${st.total}</b> · AR: ${st.ar} · elementów: <b>${S.elements.length}</b></p><div class="row"><button class="btn sec" id="arGoPlan">Rzut →</button><button class="btn" id="arAgain">Dodaj elementy w AR</button></div>` : '<h3>Ostatni pomiar</h3><p class="muted small">Brak. Po pomiarze zobaczysz tu podsumowanie. Rzut możesz też narysować ręcznie w zakładce „Rzut”.</p>';
   const a = $('arGoPlan'); if (a) a.onclick = () => go('plan'); const b = $('arAgain'); if (b) b.onclick = () => { if (!arSupported) { toast('AR niedostępne'); return; } if (!AR.closed) { toast('Brak obrysu z tej sesji – zacznij nowy pomiar AR.'); return; } startAR(); };
 }
-window.__ar = { AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, depthWallHit, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p), getWork: () => work };
+window.__ar = { addBump, AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, depthWallHit, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p), getWork: () => work };
 
 /* ---------- start ---------- */
 (function init() {
