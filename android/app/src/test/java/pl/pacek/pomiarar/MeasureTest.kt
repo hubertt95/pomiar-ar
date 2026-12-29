@@ -61,15 +61,36 @@ class MeasureTest {
         assertEquals("w1", e.surf); assertEquals(50.0, e.x, 3.0); assertEquals(90.0, e.y, 3.0); assertEquals(120.0, e.w, 3.0); assertEquals(140.0, e.h, 3.0)
     }
 
-    @Test fun socketWithBasePoint() {
+    @Test fun socketWithoutBasePoint() {
         val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "gniazdko"
-        val near = V3(1.2, 0.0, 0.8)
-        assertTrue(tapAt(m, near, wallPoint(0, 0.0, 0.0)))        // punkt bazowy w narożniku ściany 0 (bez płaszczyzn ARCore)
-        assertNotNull(m.work); assertEquals(0, m.workK)
-        val c = V3(1.2, 0.0, 2.5)
-        assertTrue(tapAt(m, c, wallPoint(0, 1.2, 0.3), floor = false))   // gniazdko 120 cm od lewej, 30 cm od podłogi – tylko ściana robocza
+        assertTrue(tapAt(m, V3(1.2, 0.0, 2.5), wallPoint(0, 1.2, 0.3)))   // bez wykrytej ściany: sam szkielet
         val e = m.elements.last(); assertEquals("w0", e.surf); assertEquals(120.0, e.x, 3.0); assertEquals(30.0, e.y, 3.0)
     }
+    /** jak na nagraniu: zaczynam od dołu drzwi, bez wykrytej ściany, na różnych ścianach po kolei */
+    @Test fun doorsFromBottomOnEveryWall() {
+        val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "drzwi"
+        for (k in 0 until 4) { assertTrue(tapAt(m, cam(), wallPoint(k, 1.0, 0.0))); assertTrue(tapAt(m, cam(), wallPoint(k, 1.9, 2.05)))
+            val e = m.elements.last(); assertEquals("w$k", e.surf); assertEquals(100.0, e.x, 3.0); assertEquals(0.0, e.y, 0.1); assertEquals(90.0, e.w, 3.0); assertEquals(205.0, e.h, 3.0) }
+    }
+    private fun moved(p: V3, a: Double, dx: Double, dz: Double) = V3(Math.cos(a) * p.x - Math.sin(a) * p.z + dx, p.y, Math.sin(a) * p.x + Math.cos(a) * p.z + dz)
+    /** ARCore poprawia mapę (kotwice się przesuwają) – szkielet z elementami ma pojechać za nimi, bez zmiany wymiarów */
+    @Test fun skeletonFollowsAnchors() {
+        val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "gniazdko"; assertTrue(tapAt(m, cam(), wallPoint(0, 1.2, 0.3)))
+        val before = m.roomPts.map { m.fromRoom(it) }; val dims = m.roomPts
+        for (r in m.rays) { r.o = moved(r.o, 0.1, 0.5, -0.3); r.d = moved(r.d, 0.1, 0.0, 0.0) }
+        t += 500; m.onFrame(t, FrameInput(cam(), V3(0.0, -1.0, 0.0), floorY = floorY))
+        assertEquals(dims, m.roomPts)
+        for (i in before.indices) assertTrue(m.fromRoom(m.roomPts[i]).hdist(moved(before[i], 0.1, 0.5, -0.3)) < 0.01)
+    }
+    /** szkielet odjechał o 50 cm i obrócił się: dwa stuknięcia ustawiają go z powrotem i zostaje tam w kolejnych klatkach */
+    @Test fun alignWithTwoTaps() {
+        val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "gniazdko"; assertTrue(tapAt(m, cam(), wallPoint(0, 1.2, 0.3)))
+        val real = room.map { moved(V3(it.first, floorY, it.second), 0.08, 0.4, 0.3) }; val c = moved(cam(), 0.08, 0.4, 0.3)
+        m.toggleAlign(); assertTrue(tapAt(m, c, real[0])); assertTrue(tapAt(m, c, real[2])); assertEquals(0, m.align)
+        t += 500; m.onFrame(t, FrameInput(c, V3(0.0, -1.0, 0.0), floorY = floorY))
+        for (q in real) assertTrue(m.roomPts.minOf { m.fromRoom(it).hdist(q) } < 0.05)
+    }
+    @Test fun noTapWhenTrackingLost() { val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.lost(); t += 500; assertTrue(!m.tap(t)); assertTrue(m.elements.isEmpty()) }
 
     @Test fun doorBottomSnapsToFloor() {
         val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "drzwi"
@@ -80,13 +101,13 @@ class MeasureTest {
         val e = m.elements.last(); assertEquals("w2", e.surf); assertEquals(0.0, e.y, 0.01); assertEquals(205.0, e.h, 4.0); assertEquals(90.0, e.w, 3.0)
     }
 
-    @Test fun garbageRejected() {
+    @Test fun bogusPlaneIgnored() {
         val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); m.typeKey = "gniazdko"
         val c = V3(2.1, 0.0, 1.5); val p = wallPoint(0, 1.0, 0.4)
-        // płaszczyzna "ściany" 3 m za prawdziwą ścianą – punkt poza obrysem → odrzucony
+        // płaszczyzna "ściany" 3 m za prawdziwą ścianą – punkt poza obrysem → pomijamy ją i mierzymy na szkielecie
         val far = Plane3(V3(p.x, p.y, p.z - 3.0), V3(0.0, 0.0, 1.0))
         tapAt(m, c, p, floor = false, wall = far)
-        assertTrue(m.elements.isEmpty())
+        val e = m.elements.single(); assertEquals("w0", e.surf); assertEquals(100.0, e.x, 3.0); assertEquals(40.0, e.y, 3.0)
     }
 
     @Test fun microWallsMerged() {

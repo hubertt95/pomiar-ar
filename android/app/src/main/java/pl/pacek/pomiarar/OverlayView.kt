@@ -45,8 +45,9 @@ class OverlayView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
             for (k in 0 until n) { val a = m.fromRoom(m.roomPts[k]); val b = m.fromRoom(m.roomPts[(k + 1) % n]); line(c, a, b, pOrange)
                 if (m.H != null) { line(c, a, a + V3(0.0, H, 0.0), pOrange); line(c, a + V3(0.0, H, 0.0), b + V3(0.0, H, 0.0), pOrange) }
                 val mid = (a + b) * 0.5; project(mid + V3(0.0, 0.4, 0.0))?.let { c.drawText("${k + 1}: ${Measure.fmt(m.wallFrame(k).len)} cm", it.x - 60, it.y, pTextO) } }
-            // aktywna ściana robocza
-            if (m.workK >= 0) { val f = m.wallFrame(m.workK); val a = m.fromRoom(f.o); val b = m.fromRoom(m.roomPts[(m.workK + 1) % n]); line(c, a, b, pGreen) }
+            // ściana, na której wyląduje element
+            m.target?.wallK?.let { k -> if (k in 0 until n && m.mode == Mode.ELEMENTS) line(c, m.fromRoom(m.roomPts[k]), m.fromRoom(m.roomPts[(k + 1) % n]), pGreen) }
+            if (m.align > 0) for (q in m.roomPts) dot(c, m.fromRoom(q), pGreenFill, 16f)
         } else {
             for (i in m.corners.indices) { if (i > 0) line(c, m.corners[i - 1], m.corners[i], pOrange); dot(c, m.corners[i], pOrangeFill, 14f, "${i + 1}") }
             if (m.corners.isNotEmpty() && m.mode == Mode.CORNERS) m.target?.let { t -> line(c, m.corners.last(), t.p, pDash) }
@@ -63,7 +64,6 @@ class OverlayView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         }
         // punkt bazowy wysokości / ściany
         m.heightBase?.let { hb -> dot(c, hb, pGreenFill, 12f); line(c, hb, hb + V3(0.0, 3.0, 0.0), pDash) }
-        m.work?.let { w -> dot(c, w.o, pGreenFill, 12f, "baza") }
         // oczekujący narożnik elementu + gumka
         if (m.pending.isNotEmpty()) { val a = m.pending[0].p; dot(c, a, pOrangeFill, 10f)
             m.target?.let { t -> if (t.kind == "wall" || t.kind == "model") { val b = t.p; val p10 = V3(b.x, a.y, b.z); val p01 = V3(a.x, b.y, a.z)

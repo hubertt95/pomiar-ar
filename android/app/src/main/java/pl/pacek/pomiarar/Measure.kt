@@ -109,8 +109,10 @@ class Measure {
     var typeKey = "okno"
     val type get() = EL_TYPES.first { it.key == typeKey }
     var heightBase: V3? = null; private set
-    var work: Plane3? = null; private set     // ściana robocza (punkt bazowy): o = punkt na podłodze, n = normalna
-    var workK = -1; private set
+    /** wyrównywanie szkieletu: 0 = nie, 1 = czekam na pierwszy narożnik, 2 = można stuknąć drugi (obrót) */
+    var align = 0; private set
+    private var alignK = -1
+    private var refC: List<V3> = emptyList(); private var refO = V3(0.0, 0.0, 0.0); private var refTh = 0.0
     val pending = ArrayList<Target>()
     var spot: V3? = null; private set
     var walkWarned = false
@@ -174,7 +176,7 @@ class Measure {
 
     // ---------- klatka ----------
     fun onFrame(now: Long, inp: FrameInput): Target? {
-        lastInput = inp; if (inp.floorY != null && (!closed || elements.isEmpty())) floorY = inp.floorY
+        lastInput = inp; if (inp.floorY != null) floorY = inp.floorY
         refreshCorners(); target = chooseTarget(inp)
         target?.let { hist.add(now to it) }; hist.removeAll { now - it.first > 350 }
         return target
@@ -184,13 +186,45 @@ class Measure {
     private fun refreshCorners() {
         val fy = floorY ?: return; corners = rays.map { it.atFloor(fy) ?: it.o.copy(y = fy) }
         if (closed && elements.isEmpty() && built.size == corners.size && corners.indices.any { (corners[it] - built[it]).len() > 0.02 }) { val cb = onMessage; onMessage = {}; buildRoom(); onMessage = cb }
+        else if (closed) followAnchors()
     }
+
+    private fun setRef() { refC = corners; refO = origin; refTh = atan2(rotS, rotC) }
+    /** Szkielet z elementami jest sztywny, ale jedzie za kotwicami: gdy ARCore poprawi swoją mapę, przesuwa się i obraca razem z nią. */
+    private fun followAnchors() {
+        if (refC.size != corners.size || refC.isEmpty()) return; val n = refC.size
+        val ax = refC.sumOf { it.x } / n; val az = refC.sumOf { it.z } / n; val bx = corners.sumOf { it.x } / n; val bz = corners.sumOf { it.z } / n
+        var a = 0.0; var b = 0.0
+        for (i in 0 until n) { val rx = refC[i].x - ax; val rz = refC[i].z - az; val cx = corners[i].x - bx; val cz = corners[i].z - bz; a += rx * cx + rz * cz; b += rx * cz - rz * cx }
+        val d = atan2(b, a); val c = cos(d); val s = sin(d); val ox = refO.x - ax; val oz = refO.z - az
+        origin = V3(bx + c * ox - s * oz, origin.y, bz + s * ox + c * oz); rotC = cos(refTh + d); rotS = sin(refTh + d)
+    }
+    fun toggleAlign() { if (!closed) return; align = if (align == 0) 1 else 0; alignK = -1; pending.clear() }
+    private fun alignTap(p: V3): Boolean {
+        val k = roomPts.indices.filter { it != alignK }.minByOrNull { fromRoom(roomPts[it]).hdist(p) } ?: return false
+        val c = fromRoom(roomPts[k])
+        if (align == 1) {
+            if (c.hdist(p) > 2.0) { onMessage("To za daleko od narożników szkieletu – celuj w prawdziwy narożnik pokoju."); onHaptic(2); return false }
+            origin = V3(origin.x + p.x - c.x, origin.y, origin.z + p.z - c.z); setRef(); alignK = k; align = 2
+            onMessage("Szkielet przesunięty. Jeśli jest przekręcony, stuknij drugi narożnik. Jeśli leży dobrze – „Gotowe”.")
+        } else {
+            val o = fromRoom(roomPts[alignK]); val d = atan2(p.z - o.z, p.x - o.x) - atan2(c.z - o.z, c.x - o.x); val dd = atan2(sin(d), cos(d))
+            if (abs(dd) > 0.45 || p.hdist(o) < 0.8) { onMessage("Ten narożnik nie pasuje – wybierz inny, dalej od pierwszego."); onHaptic(2); return false }
+            val ox = origin.x - o.x; val oz = origin.z - o.z; val th = atan2(rotS, rotC) + dd
+            origin = V3(o.x + cos(dd) * ox - sin(dd) * oz, origin.y, o.z + sin(dd) * ox + cos(dd) * oz); rotC = cos(th); rotS = sin(th); setRef(); align = 0; alignK = -1
+            onMessage("Szkielet wyrównany.")
+        }
+        onHaptic(1); return true
+    }
+    /** Śledzenie zgubione – żadnych stuknięć na starym obrazie. */
+    fun lost() { target = null; lastInput = null; hist.clear() }
 
     private fun chooseTarget(inp: FrameInput): Target? {
         val fy = floorY
         val floorT: Target? = run {
             rayFloor(inp)?.let { Target("floor", it, dist = inp.camPos.hdist(it)) }
         }
+        if (align > 0) return floorT?.copy(kind = "align")
         when (mode) {
             Mode.CORNERS -> {
                 if (closed) return null
@@ -218,25 +252,20 @@ class Measure {
                 val T = type
                 if (T.floor) return floorT?.copy(kind = "floorel")
                 if (T.ceil) { val cy = (fy ?: return null) + (H ?: return null) / 100; return rayPlane(V3(0.0, cy, 0.0), V3(0.0, -1.0, 0.0), inp)?.let { Target("ceilel", it) } }
-                // prawdziwa ściana: ARCore (pionowa płaszczyzna) > głębia > ściana robocza > ściana szkieletu
-                val realPlane = inp.wallHit?.takeIf { it.vertical } ?: inp.depthPlane?.takeIf { it.vertical }
-                val realHit = realPlane?.let { rp -> rayPlane(rp.o, rp.n, inp)?.let { Target("wall", it, rp, fit = true, dist = (it - inp.camPos).len()) } }
-                val w = work
-                if (w == null) {
-                    if (realHit != null && pending.isNotEmpty() && pending[0].fit) return assign(realHit)
-                    if (realHit != null && realHit.p.y - (fy ?: realHit.p.y) > 0.12) { val a = assign(realHit); if (a.wallK >= 0 && !(floorT != null && floorT.dist < realHit.dist - 0.05)) return a }
-                    // bez prawdziwej ściany: podłoga przy ścianie = punkt bazowy; ewentualnie ściana szkieletu (orientacyjnie)
-                    if (floorT != null && (inp.camDir.y < -0.35 || realHit == null)) return floorT.copy(kind = "base")
-                    val m = modelWallHit(inp); if (m != null) return m
-                    return floorT?.copy(kind = "base")
-                }
-                val pl = rayPlane(w.o, w.n, inp)?.let { Target("wall", it, w, wallK = workK, dist = (it - inp.camPos).len()) }
-                if (realHit != null) { val a = assign(realHit); return if (a.wallK >= 0) a else if (pl != null) a.copy(wallK = workK, along = alongOnWork(a.p), wallLen = if (workK >= 0) wallFrame(workK).len else 0.0) else a }
-                return pl?.let { it.copy(along = alongOnWork(it.p), wallLen = if (workK >= 0) wallFrame(workK).len else 0.0) }
+                if (fy == null || roomPts.size < 3) return null
+                // drugi narożnik okna/drzwi leży zawsze na tej samej ścianie co pierwszy
+                if (pending.isNotEmpty()) { val f = pending[0]; val n = wallNormalWorld(f.wallK); return rayPlane(f.p, n, inp)?.let { h -> onWall(h, f.wallK, Plane3(f.p, n), f.fit, inp) } }
+                // 1) prawdziwa ściana widziana przez ARCore / głębię
+                for (rp in listOfNotNull(inp.wallHit, inp.depthPlane)) { if (!rp.vertical) continue; val h = rayPlane(rp.o, rp.n, inp) ?: continue; if (h.y < fy - 0.05) continue
+                    val a = assign(Target("wall", h, rp, fit = true, dist = (h - inp.camPos).len())); if (a.wallK >= 0 && a.along > -30 && a.along < a.wallLen + 30) return a }
+                // 2) podłoga tuż przy ścianie szkieletu (np. dolny narożnik drzwi)
+                floorT?.let { ft -> matchWall(ft.p, null)?.let { w -> if (w.dist < 30) return onWall(ft.p, w.k, Plane3(ft.p, wallNormalWorld(w.k)), false, inp) } }
+                // 3) ściana szkieletu
+                return modelWallHit(inp)
             }
         }
     }
-    private fun alongOnWork(p: V3): Double { val k = workK; if (k < 0) return 0.0; val f = wallFrame(k); val q = toRoom(p); return (q.x - f.o.x) * f.ux + (q.z - f.o.z) * f.uz }
+    private fun onWall(p: V3, k: Int, pl: Plane3, fit: Boolean, inp: FrameInput): Target { val f = wallFrame(k); val q = toRoom(p); return Target("wall", p, pl, k, (q.x - f.o.x) * f.ux + (q.z - f.o.z) * f.uz, f.len, fit, (p - inp.camPos).len()) }
     private fun assign(t: Target): Target { val m = matchWall(t.p, t.plane) ?: return t; return t.copy(wallK = m.k, along = m.along, wallLen = m.len) }
     /** promień ∩ ściany szkieletu (pomarańczowy model) – gdy nic lepszego nie ma */
     private fun modelWallHit(inp: FrameInput): Target? {
@@ -262,6 +291,7 @@ class Measure {
         if (now - lastTapT < 400) return false; lastTapT = now
         if (inp.speed > 0.6 || inp.rotSpeed > 1.2) { onMessage("⏸ Zatrzymaj telefon i stuknij ponownie."); onHaptic(2); return false }
         val p = stable(now)
+        if (align > 0) return alignTap(p)
         if (t.plane != null && abs(inp.camDir.dot(t.plane.n)) < 0.3) { onMessage("Za ostry kąt do ściany – stań bardziej na wprost."); onHaptic(2); return false }
         when (mode) {
             Mode.CORNERS -> {
@@ -286,16 +316,9 @@ class Measure {
                 val T = type; val fy = floorY ?: return false
                 if (T.floor) { if (t.kind != "floorel") return false; val q = toRoom(p); elements.add(Element(T.key, "floor", name(T), "AR", r1(q.x), r1(q.z), T.w, T.h, listOf(p))); onMessage("${name(T)} → podłoga (AR)"); onHaptic(1); return true }
                 if (T.ceil) { if (t.kind != "ceilel") { onMessage("Najpierw zmierz wysokość (2)."); return false }; val q = toRoom(p); elements.add(Element(T.key, "ceil", name(T), "AR", r1(q.x), r1(q.z), T.w, T.h, listOf(p))); onMessage("${name(T)} → sufit (AR)"); onHaptic(1); return true }
-                if (t.kind == "base") {
-                    if (inp.camPos.hdist(p) > 1.6) { onMessage("Punkt bazowy z bliska (max 1,5 m, teraz ${"%.1f".format(inp.camPos.hdist(p))} m) – podejdź do ściany."); onHaptic(2); return false }
-                    val m = matchWall(p, null); val n = if (m != null) wallNormalWorld(m.k) else (inp.camPos - p).horiz()
-                    work = Plane3(V3(p.x, fy, p.z), n); workK = m?.k ?: -1; pending.clear(); onHaptic(1)
-                    onMessage(if (m != null) "Ściana robocza: ${wallName(m.k)}. Odsuń się i celuj w ${T.name.lowercase()}." else "Punkt bazowy poza szkieletem – ściana robocza orientacyjna.")
-                    return true
-                }
                 if (t.kind != "wall" && t.kind != "model") return false
-                val k = if (t.wallK >= 0) t.wallK else workK
-                if (k < 0) { onMessage("Ta ściana nie pasuje do szkieletu – sprawdź obrys albo stuknij punkt bazowy."); onHaptic(2); return false }
+                val k = t.wallK
+                if (k < 0) { onMessage("Ta ściana nie pasuje do szkieletu – użyj „Wyrównaj szkielet”."); onHaptic(2); return false }
                 val hh = (p.y - fy) * 100
                 if (t.along < -60 || t.along > t.wallLen + 60 || hh < -40 || hh > (H ?: 300.0) + 60) { onMessage("Punkt poza ścianą (od lewej ${fmt(t.along)}, od podłogi ${fmt(hh)} cm) – nie dodano."); onHaptic(2); return false }
                 if (pending.isNotEmpty() && pending[0].wallK != k) { pending.clear(); onMessage("Drugi narożnik na innej ścianie – zaczynam od nowa.") }
@@ -359,36 +382,37 @@ class Measure {
             pts2 = pts2.map { P2(it.x - minx, it.z - minz) }
         }
         roomPts = pts2.map { P2(r1(it.x), r1(it.z)) }
+        setRef()
     }
 
     fun undo() {
+        if (align > 0) { align = 0; alignK = -1; return }
         when (mode) {
             Mode.CORNERS -> if (closed) { closed = false; closeRay = null; roomPts = emptyList(); elements.clear(); onMessage("Obrys otwarty – możesz poprawić narożniki.") } else if (rays.isNotEmpty()) { rays.removeAt(rays.size - 1); refreshCorners(); if (rays.isEmpty()) corners = emptyList() }
             Mode.HEIGHT -> if (heightBase != null) heightBase = null else { H = null; hSrc = ""; onMessage("Wysokość usunięta.") }
-            Mode.ELEMENTS -> if (pending.isNotEmpty()) pending.clear() else if (elements.isNotEmpty()) { val e = elements.removeAt(elements.size - 1); onMessage("Usunięto ${e.name}.") } else if (work != null) { work = null; workK = -1; onMessage("Punkt bazowy usunięty.") }
+            Mode.ELEMENTS -> if (pending.isNotEmpty()) pending.clear() else if (elements.isNotEmpty()) { val e = elements.removeAt(elements.size - 1); onMessage("Usunięto ${e.name}.") } 
         }
     }
-    fun setMode(m: Mode) { mode = m; pending.clear(); heightBase = null; if (m != Mode.ELEMENTS) { work = null; workK = -1 } }
-    fun resetWork() { work = null; workK = -1; pending.clear() }
+    fun setMode(m: Mode) { mode = m; pending.clear(); heightBase = null; align = 0 }
 
     /** Tekst na żywo pod celownikiem. */
     fun liveText(): String {
-        val t = target ?: return when { mode == Mode.CORNERS && floorY == null -> "skanuję podłogę – poruszaj telefonem nad podłogą"; mode == Mode.HEIGHT && heightBase != null -> "unieś telefon – celuj w sufit nad punktem"; else -> "celuj w podłogę przy ścianie" }
+        val t = target ?: return when { mode == Mode.CORNERS && floorY == null -> "skanuję podłogę – poruszaj telefonem nad podłogą"; mode == Mode.HEIGHT && heightBase != null -> "unieś telefon – celuj w sufit nad punktem"; mode == Mode.CORNERS && closed -> "obrys gotowy ✓"; mode == Mode.ELEMENTS && align == 0 -> "celuj w ścianę"; else -> "celuj w podłogę przy ścianie" }
         val fy = floorY
+        if (t.kind == "align") return "narożnik szkieletu · stuknij prawdziwy narożnik"
         return when (mode) {
             Mode.CORNERS -> if (t.kind == "close") "zamknij obrys – stuknij" else if (corners.isEmpty()) "narożnik 1 – stuknij" else "ściana ${corners.size}: ${fmt(t.p.hdist(corners.last()) * 100)} cm · narożnik ${corners.size + 1}"
             Mode.HEIGHT -> when (t.kind) { "ceil" -> "wysokość: ${fmt((t.p.y - (fy ?: 0.0)) * 100)} cm · sufit ✓ – stuknij"; "height" -> "wysokość: ${fmt((t.p.y - (heightBase?.y ?: fy ?: 0.0)) * 100)} cm${if (t.fit) " · ściana ✓" else ""}"; else -> "krok 1: podłoga przy ścianie · ${"%.1f".format(t.dist)} m" }
             Mode.ELEMENTS -> when (t.kind) {
-                "base" -> "punkt bazowy · ${"%.1f".format(t.dist)} m ${if (t.dist > 1.5) "– podejdź bliżej" else "✓"}"
                 "wall", "model" -> (if (t.wallK >= 0) "${wallName(t.wallK)}: od lewej ${fmt(t.along)} · " else "poza szkieletem · ") + "od podłogi ${fmt((t.p.y - (fy ?: 0.0)) * 100)} cm · ${"%.1f".format(t.dist)} m" + (if (t.fit) " · ściana ✓" else " · szkielet") + (if (t.plane != null && lastInput != null && abs(lastInput!!.camDir.dot(t.plane.n)) < 0.5) " · ⚠ ostry kąt" else "")
                 "floorel" -> "podłoga – stuknij"; "ceilel" -> "sufit – stuknij"; else -> ""
             }
         }
     }
-    fun hintText(): String = when (mode) {
+    fun hintText(): String = if (align == 1) "Wyrównaj szkielet: celuj w dowolny prawdziwy narożnik podłogi i stuknij – szkielet wskoczy na miejsce." else if (align == 2) "Szkielet krzywo? Stuknij drugi narożnik. Leży dobrze? „Gotowe”." else when (mode) {
         Mode.CORNERS -> if (closed) "Obrys zamknięty ✓. Przejdź do 2 Wysokość lub 3 Elementy." else if (corners.isEmpty()) "Stań na środku pokoju i NIE chodź – obracaj się. Celownik w pierwszy narożnik podłogi (lewy narożnik głównej ściany), stuknij. Ościeżnice pomijaj." else "Obróć się i celuj w narożnik ${corners.size + 1}, stuknij.${if (corners.size >= 3) " Po ostatnim stuknij jeszcze raz narożnik 1 – obrys się zamknie." else ""}"
         Mode.HEIGHT -> if (heightBase != null) "Krok 2: stój w miejscu, unieś telefon i celuj w styk ściany z sufitem nad zielonym punktem, stuknij." else "Celuj w sufit i stuknij (gdy apka go widzi), albo: krok 1 – styk podłogi ze ścianą z bliska, krok 2 – sufit nad tym punktem."
-        Mode.ELEMENTS -> { val T = type; if (T.floor) "Celuj w ${T.name.lowercase()} na podłodze i stuknij." else if (T.ceil) "Celuj w ${T.name.lowercase()} na suficie i stuknij." else if (work == null) "Celuj wprost w ${T.name.lowercase()}${if (T.rect) " (górny narożnik, potem przeciwległy dolny)" else ""} i stuknij – apka sama dobiera ścianę. Gdy celownik nie łapie ściany: stuknij podłogę przy tej ścianie (punkt bazowy)." else "Ściana robocza ustawiona. Odsuń się i celuj w ${T.name.lowercase()}${if (T.rect) ": górny narożnik, potem przeciwległy dolny" else ""}." }
+        Mode.ELEMENTS -> { val T = type; if (T.floor) "Celuj w ${T.name.lowercase()} na podłodze i stuknij." else if (T.ceil) "Celuj w ${T.name.lowercase()} na suficie i stuknij." else if (T.rect) (if (pending.isEmpty()) "Celuj w dowolny narożnik (${T.name.lowercase()}) – górny albo dolny – i stuknij." else "Teraz przeciwległy narożnik po skosie i stuknij.") else "Celuj w środek (${T.name.lowercase()}) i stuknij – ściana wybierze się sama." }
     }
 
     companion object {

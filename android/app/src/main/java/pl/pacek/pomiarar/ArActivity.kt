@@ -41,6 +41,7 @@ class ArActivity : AppCompatActivity() {
     private fun planeArea(p: Plane): Double { val b = p.polygon; b.rewind(); val n = b.remaining() / 2; if (n < 3) return 0.0; val q = FloatArray(n * 2); b.get(q); var a = 0.0
         for (i in 0 until n) { val j = (i + 1) % n; a += q[2 * i] * q[2 * j + 1] - q[2 * j] * q[2 * i + 1] }; return abs(a) / 2 }
     private var toastT = 0L
+    private var wasLost = false; private var lastWarn = 0L
     private var touchDown: Pair<Float, Float>? = null
     private val vp = FloatArray(16); private val viewM = FloatArray(16); private val projM = FloatArray(16)
 
@@ -70,9 +71,9 @@ class ArActivity : AppCompatActivity() {
         b.modeCorners.setOnClickListener { setMode(Mode.CORNERS) }
         b.modeHeight.setOnClickListener { setMode(Mode.HEIGHT) }
         b.modeElements.setOnClickListener { setMode(Mode.ELEMENTS) }
-        b.btnAdd.setOnClickListener { m.tap(System.currentTimeMillis()); refreshUi() }
+        b.btnAdd.setOnClickListener { doTap() }
         b.btnUndo.setOnClickListener { m.undo(); refreshUi() }
-        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS) m.closeOutline() else m.resetWork(); refreshUi() }
+        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS && !m.closed) { m.closeOutline(); advance(false, null) } else m.toggleAlign(); refreshUi() }
         b.btnFinish.setOnClickListener { finishDialog() }
         b.typeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, EL_TYPES.map { it.name })
         b.typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -83,7 +84,7 @@ class ArActivity : AppCompatActivity() {
         b.overlay.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { touchDown = ev.x to ev.y; true }
-                MotionEvent.ACTION_UP -> { val d = touchDown; touchDown = null; if (d != null && abs(ev.x - d.first) < 30 && abs(ev.y - d.second) < 30) { v.performClick(); m.tap(System.currentTimeMillis()); refreshUi() }; true }
+                MotionEvent.ACTION_UP -> { val d = touchDown; touchDown = null; if (d != null && abs(ev.x - d.first) < 30 && abs(ev.y - d.second) < 30) { v.performClick(); doTap() }; true }
                 else -> true
             }
         }
@@ -97,10 +98,17 @@ class ArActivity : AppCompatActivity() {
         refreshUi()
     }
 
+    private fun doTap() { val c = m.closed; val h = m.H; m.tap(System.currentTimeMillis()); advance(c, h); refreshUi() }
+    /** Po zamknięciu obrysu od razu wysokość, po wysokości od razu elementy. */
+    private fun advance(wasClosed: Boolean, hadH: Double?) {
+        if (m.mode == Mode.CORNERS && m.closed && !wasClosed) setMode(if (m.H == null) Mode.HEIGHT else Mode.ELEMENTS)
+        else if (m.mode == Mode.HEIGHT && m.H != null && hadH == null) setMode(Mode.ELEMENTS)
+    }
+
     private fun refreshUi() {
         b.hint.text = m.hintText()
-        b.btnClose.text = when (m.mode) { Mode.CORNERS -> "Zamknij obrys"; Mode.ELEMENTS -> "Inna ściana"; else -> "" }
-        b.btnClose.visibility = if (m.mode == Mode.HEIGHT || (m.mode == Mode.CORNERS && m.closed) || (m.mode == Mode.ELEMENTS && m.work == null)) View.GONE else View.VISIBLE
+        b.btnClose.text = if (!m.closed) "Zamknij obrys" else if (m.align > 0) "Gotowe" else "Wyrównaj szkielet"
+        b.btnClose.visibility = if (m.closed || m.mode == Mode.CORNERS) View.VISIBLE else View.GONE
         b.status.text = buildString {
             append(if (m.closed) "obrys ✓ ${m.roomPts.size} ścian" else "narożniki: ${m.corners.size}")
             append(" · H: "); append(m.H?.let { "${Measure.fmt(it)} cm" } ?: "–")
@@ -123,7 +131,7 @@ class ArActivity : AppCompatActivity() {
     // ---------------- klatka ARCore ----------------
     private fun onFrame(session: Session, frame: Frame) {
         val cam = frame.camera
-        if (cam.trackingState != TrackingState.TRACKING) { runOnUiThread { b.live.text = trackingText(cam.trackingFailureReason).ifEmpty { "inicjalizacja – powoli przesuwaj telefon nad podłogą" } }; return }
+        if (cam.trackingState != TrackingState.TRACKING) { m.lost(); if (m.rays.isNotEmpty()) wasLost = true; lastPos = null; lastDir = null; runOnUiThread { b.live.text = trackingText(cam.trackingFailureReason).ifEmpty { "inicjalizacja – powoli przesuwaj telefon nad podłogą" } }; return }
         val now = System.currentTimeMillis()
         cam.getViewMatrix(viewM, 0); cam.getProjectionMatrix(projM, 0, 0.05f, 60f); Matrix.multiplyMM(vp, 0, projM, 0, viewM, 0)
         val tr = cam.pose.translation; val camPos = V3(tr[0].toDouble(), tr[1].toDouble(), tr[2].toDouble())
@@ -135,6 +143,9 @@ class ArActivity : AppCompatActivity() {
         var speed = 0.0; var rot = 0.0
         lastPos?.let { lp -> val dt = max(0.016, (now - lastT) / 1000.0); speed = (camPos - lp).len() / dt; lastDir?.let { ld -> rot = acos(min(1.0, max(-1.0, ld.dot(camDir)))) / dt } }
         lastPos = camPos; lastDir = camDir; lastT = now
+        // zgubione śledzenie albo skok pozycji = szkielet mógł odjechać
+        if (m.closed && (wasLost || speed > 6.0) && now - lastWarn > 8000) { lastWarn = now; runOnUiThread { showToast("Telefon na chwilę zgubił położenie. Sprawdź, czy szkielet leży na narożnikach – jeśli nie, „Wyrównaj szkielet”.") } }
+        wasLost = false
         // podłoga: jedna wspólna wysokość ze wszystkich płaszczyzn poziomych
         floor.update(now, camPos.y, session.getAllTrackables(Plane::class.java).filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }.map { it.centerPose.ty().toDouble() to planeArea(it) })
         if (floor.ready && sceneView.planeRenderer.isEnabled) sceneView.planeRenderer.isEnabled = false // kropki tylko podczas skanowania podłogi
@@ -157,7 +168,7 @@ class ArActivity : AppCompatActivity() {
         } catch (e: Exception) { }
         val depthPlane = if (depthSupported) fitDepthPlane(frame, cam, camPos) else null
         m.onFrame(now, FrameInput(camPos, camDir, if (floor.ready) floor.y else null, wallHit, ceilHit, depthPlane, speed, rot))
-        runOnUiThread { b.overlay.vp = vp; b.live.text = m.liveText(); b.overlay.invalidate() }
+        runOnUiThread { b.overlay.vp = vp; b.live.text = if (rot > 2.0) "wolniej – obracaj telefon spokojnie" else m.liveText(); b.overlay.invalidate() }
     }
 
     /** Płaszczyzna dopasowana do próbek głębi (siatka 5×5 wokół środka obrazu). Port z wersji webowej. */
