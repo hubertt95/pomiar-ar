@@ -29,6 +29,8 @@ import java.io.File
 /** Rzut, wymiary, model 3D i eksport – aplikacja webowa wbudowana w apkę (offline, bez przeglądarki). */
 class PlanActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    /** true dopiero, gdy strona potwierdzi zapis pomiaru; wcześniej odtworzenie ekranu ponawia import */
+    @Volatile private var imported = false
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private val pick = registerForActivityResult(ActivityResultContracts.GetContent()) { u -> fileCb?.onReceiveValue(if (u != null) arrayOf(u) else null); fileCb = null }
 
@@ -47,12 +49,15 @@ class PlanActivity : AppCompatActivity() {
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean { fileCb?.onReceiveValue(null); fileCb = cb; pick.launch("*/*"); return true }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { finish() } })
-        // import tylko przy pierwszym otwarciu – odtworzenie ekranu nie może nadpisać wpisanych wymiarów
-        val project = if (savedInstanceState == null) intent.getStringExtra("project") else null
+        imported = savedInstanceState?.getBoolean("imported") ?: false
+        val project = if (!imported) intent.getStringExtra("project") else null // po imporcie nie nadpisujemy wpisanych wymiarów
         web.loadUrl(if (project != null) Export.importUrl(JSONObject(project)) else Export.WEB_URL)
     }
 
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("imported", imported) }
+
     inner class Bridge {
+        @JavascriptInterface fun imported() { imported = true }
         @JavascriptInterface fun startAr() { runOnUiThread { startActivity(Intent(this@PlanActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish() } }
         @JavascriptInterface fun saveFile(name: String, text: String, mime: String) { runOnUiThread { save(name.replace('/', '_'), text, mime) } }
     }
