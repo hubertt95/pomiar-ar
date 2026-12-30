@@ -439,6 +439,8 @@ const TYPES = {
   woda: { name: 'Przyłącze wody', kind: 'point', color: '#06b6d4', d: 5 },
   gaz: { name: 'Przyłącze gazu', kind: 'point', color: '#eab308', d: 5 },
   rura: { name: 'Rura / pion', kind: 'point', color: '#78716c', d: 11 },
+  slup: { name: 'Słup prostokątny', kind: 'rect', color: '#8d8478', w: 40, h: 40, full: true }, // full = od podłogi po sufit; x,y = lewy górny róg w rzucie
+  kolumna: { name: 'Kolumna okrągła', kind: 'point', color: '#8d8478', d: 40, full: true },     // x,y = środek w rzucie
   inne: { name: 'Inne', kind: 'rect', color: '#ec4899', w: 50, h: 50 },
   lampa: { name: 'Punkt świetlny (sufit)', kind: 'point', color: '#fbbf24', d: 8 },
   punkt: { name: 'Punkt odniesienia', kind: 'point', color: '#111827', d: 3 },
@@ -459,7 +461,16 @@ function surfName(surf) { if (surf === 'floor') return 'Podłoga'; if (surf === 
 function bounds() { const xs = S.room.pts.map(p => p.x), zs = S.room.pts.map(p => p.z); return { minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) }; }
 function surfDims(surf) { if (surf === 'floor' || surf === 'ceil') { const b = bounds(); return [b.maxx, b.maxz]; } return [edgeLen(+surf.slice(1)), S.room.H]; }
 const surfAxes = surf => (surf === 'floor' || surf === 'ceil') ? ['X rzutu (od lewej)', 'Y rzutu (od ściany 1)'] : ['od lewej', 'od podłogi'];
-function normalizeRoom() { if (polyArea(S.room.pts) < 0) S.room.pts.reverse(); const b = bounds(); if (Math.abs(b.minx) > 1e-6 || Math.abs(b.minz) > 1e-6) S.room.pts.forEach(p => { p.x = Math.round((p.x - b.minx) * 1e4) / 1e4; p.z = Math.round((p.z - b.minz) * 1e4) / 1e4; }); }
+const isFull = e => !!(TYPES[e.type] || TYPES.inne).full;
+/** Obrys elementu na jego powierzchni: [x0, y0, x1, y1]. */
+const elBox = e => (TYPES[e.type] || TYPES.inne).kind === 'rect' ? [e.x, e.y, e.x + e.w, e.y + e.h] : [e.x - e.w / 2, e.y - e.w / 2, e.x + e.w / 2, e.y + e.w / 2];
+/** Odległości słupa od NAJBLIŻSZYCH ścian (od środka każdego boku, prosto do ściany) – tak jak mierzy się miarką. */
+function colGaps(e) {
+  const [x0, y0, x1, y1] = elBox(e), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, P = S.room.pts;
+  const ray = (dx, dz, half) => { let best = Infinity; P.forEach((a, k) => { const b = P[(k + 1) % P.length], ex = b.x - a.x, ez = b.z - a.z, det = ex * dz - ez * dx; if (Math.abs(det) < 1e-9) return; const rx = a.x - cx, rz = a.z - cy, t = (ex * rz - ez * rx) / det, s = (dx * rz - dz * rx) / det; if (t > 1e-6 && s > -1e-6 && s < 1 + 1e-6 && t < best) best = t; }); return best === Infinity ? 0 : best - half; };
+  return { left: ray(-1, 0, (x1 - x0) / 2), right: ray(1, 0, (x1 - x0) / 2), top: ray(0, -1, (y1 - y0) / 2), bottom: ray(0, 1, (y1 - y0) / 2), cx, cy, x0, y0, x1, y1 };
+}
+function normalizeRoom() { if (polyArea(S.room.pts) < 0) S.room.pts.reverse(); const b = bounds(); if (Math.abs(b.minx) > 1e-6 || Math.abs(b.minz) > 1e-6) { S.room.pts.forEach(p => { p.x = Math.round((p.x - b.minx) * 1e4) / 1e4; p.z = Math.round((p.z - b.minz) * 1e4) / 1e4; }); S.elements.forEach(e => { if (e.surf[0] !== 'w') { e.x = r1(e.x - b.minx); e.y = r1(e.y - b.minz); } }); } }
 function measuredStats() { const total = N() + 1; let done = 0, ar = 0; for (let k = 0; k < N(); k++) { const s = edgeSrc(k); if (s === 'typed') done++; else if (s === 'ar') ar++; } const hs = hSrcOf(); if (hs === 'typed') done++; else if (hs === 'ar') ar++; return { done, ar, total }; }
 const srcLabel = s => s === 'ar' ? 'pomiar AR' : s === 'typed' ? '✓ z miarki' : 'brak pomiaru';
 
@@ -501,7 +512,7 @@ function solveOutline() {
   add(); if (E.some(e => !(e.nl > 3))) { for (const e of E) e.w = e.L; add(); }
   let x = 0, z = 0; let out = []; for (const e of E) { out.push({ x, z }); x += e.dx * e.nl; z += e.dz * e.nl; }
   if (diags.length || E.some(e => e.typed && Math.abs(e.nl - e.L) > 0.05)) out = bendOutline(out, E, D, diags);
-  R.pts = out; normalizeRoom(); E.forEach((e, k) => { if (!e.typed && R.lens[k] != null) R.lens[k] = r1(edgeLen(k)); });
+  R.pts = out.map(p => ({ x: p.x + P[0].x - out[0].x, z: p.z + P[0].z - out[0].z })); normalizeRoom(); E.forEach((e, k) => { if (!e.typed && R.lens[k] != null) R.lens[k] = r1(edgeLen(k)); });
 }
 const angWrap = t => Math.atan2(Math.sin(t), Math.cos(t));
 /** Levenberg–Marquardt: długości wpisane i przekątne (waga 100) ściśle, narożniki jak najbliżej pierwotnych kątów, ściany z AR miękko. */
@@ -626,6 +637,7 @@ function renderPlan() {
   planElPos = [];
   S.elements.forEach(e => {
     const T = TYPES[e.type] || TYPES.inne; pctx.fillStyle = T.color; pctx.strokeStyle = T.color;
+    if (isFull(e)) { const [x0, y0, x1, y1] = elBox(e), a = pScr({ x: x0, z: y0 }), c = pScr({ x: x1, z: y1 }), mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2; pctx.beginPath(); if (T.kind === 'rect') pctx.rect(a.x, a.y, c.x - a.x, c.y - a.y); else pctx.arc(mx, my, (c.x - a.x) / 2, 0, 7); pctx.fill(); pctx.strokeStyle = e.fromAR ? COL.ar : COL.ok; pctx.lineWidth = 2; pctx.stroke(); pctx.fillStyle = '#374151'; pctx.font = 'bold 10px system-ui'; pctx.textAlign = 'center'; pctx.textBaseline = 'top'; pctx.fillText(e.name, mx, c.y + 5); planElPos.push({ e, x: mx, y: my }); return; }
     if (e.surf === 'floor' || e.surf === 'ceil') { const c = pScr({ x: e.x, z: e.y }); pctx.beginPath(); pctx.arc(c.x, c.y, 6, 0, 7); pctx.fill(); planElPos.push({ e, x: c.x, y: c.y }); return; }
     const f = wallFrame(pts, +e.surf.slice(1));
     if (T.kind === 'rect') { const a = pScr({ x: f.o[0] + f.u[0] * e.x, z: f.o[2] + f.u[2] * e.x }), c = pScr({ x: f.o[0] + f.u[0] * (e.x + e.w), z: f.o[2] + f.u[2] * (e.x + e.w) }); pctx.lineWidth = 8; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke(); planElPos.push({ e, x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }); }
@@ -684,8 +696,8 @@ function renderElemList() {
   const L = $('elemList'); L.innerHTML = ''; $('elCount').textContent = S.elements.length;
   if (!S.elements.length) L.innerHTML = '<p class="muted small">Brak elementów. Zmierz je w AR (tryb 3) albo dodaj ręcznie.</p>'; else { const h = document.createElement('p'); h.className = 'small muted'; h.textContent = 'Stuknij element, aby wpisać odległości z miarki (od lewej/prawej, od podłogi/sufitu).'; L.appendChild(h); }
   S.elements.forEach(e => {
-    const T = TYPES[e.type] || TYPES.inne; const [pw] = surfDims(e.surf); const ax = surfAxes(e.surf); const el = document.createElement('div'); el.className = 'item';
-    const dims = T.kind === 'rect' ? `${fmt(e.w)}×${fmt(e.h)} · ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · od prawej ${fmt(pw - e.x - e.w)}` : `środek: ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · Ø${fmt(e.w)}`;
+    const T = TYPES[e.type] || TYPES.inne; const [pw] = surfDims(e.surf); const ax = surfAxes(e.surf); const el = document.createElement('div'); el.className = 'item'; const G = T.full ? colGaps(e) : null;
+    const dims = G ? `${T.kind === 'rect' ? fmt(e.w) + '×' + fmt(e.h) : 'Ø' + fmt(e.w)} · od podłogi po sufit · do ścian: lewo ${fmt(G.left)}, prawo ${fmt(G.right)}, ściana 1 ${fmt(G.top)}` : T.kind === 'rect' ? `${fmt(e.w)}×${fmt(e.h)} · ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · od prawej ${fmt(pw - e.x - e.w)}` : `środek: ${ax[0]} ${fmt(e.x)} · ${ax[1]} ${fmt(e.y)} · Ø${fmt(e.w)}`;
     el.innerHTML = `<span class="c" style="background:${T.color}"></span><div class="t"><b></b><span>${esc(surfName(e.surf))} · ${dims}${e.fromAR ? ' · <b style="display:inline;color:#f59e0b">pomiar AR</b>' : e.checked ? ' · <b style="display:inline;color:#16a34a">✓ z miarki</b>' : ''}</span></div><button class="btn sm">✎</button>`;
     el.querySelector('b').textContent = e.name; el.querySelector('button').onclick = ev => { ev.stopPropagation(); openForm(e); }; el.onclick = () => openQuick(e); el.style.cursor = 'pointer'; L.appendChild(el);
   });
@@ -696,25 +708,31 @@ function openQuick(e) {
   quickEl = e; const T = TYPES[e.type] || TYPES.inne; const wall = e.surf[0] === 'w';
   $('qTitle').textContent = e.name; $('qSub').textContent = `${T.name} · ${surfName(e.surf)}${e.fromAR ? ' · pomiar AR' : ''}`;
   $('qRefXl').textContent = 'od lewej'; $('qRefXr').textContent = 'od prawej'; $('qRefYb').textContent = wall ? 'od podłogi' : 'od ściany 1'; $('qRefYt').textContent = wall ? 'od sufitu' : 'od przodu';
-  $('qSizeRow').style.display = T.kind === 'rect' ? '' : 'none'; $('qW').value = e.w; $('qH').value = e.h;
+  if (T.full) { $('qSub').textContent = `${T.name} · od podłogi po sufit${e.fromAR ? ' · pomiar AR' : ''}. Mierz od boku słupa prosto do ściany.`; $('qRefXl').textContent = 'do ściany z lewej'; $('qRefXr').textContent = 'do ściany z prawej'; $('qRefYb').textContent = 'do ściany 1 (góra rzutu)'; $('qRefYt').textContent = 'do przeciwnej'; }
+  $('qSizeRow').style.display = T.kind === 'rect' || T.full ? '' : 'none'; $('qW').value = e.w; $('qH').value = e.h; $('qH').closest('.field').style.display = T.kind === 'rect' ? '' : 'none';
+  $('qW').previousElementSibling.textContent = T.full && T.kind !== 'rect' ? 'Średnica [cm]' : 'Szerokość [cm]'; $('qH').previousElementSibling.textContent = T.full ? 'Głębokość [cm]' : 'Wysokość [cm]';
   qRefX = 'left'; qRefY = 'bottom'; quickFill(); $('quickSheet').classList.add('on'); setTimeout(() => { $('qX').focus(); $('qX').select(); }, 50);
 }
 function quickFill(axis = 'both') {
   const e = quickEl; const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const rect = T.kind === 'rect';
+  if (T.full) { const G = colGaps(e); if (axis !== 'y') $('qX').value = r1(qRefX === 'left' ? G.left : G.right); if (axis !== 'x') $('qY').value = r1(qRefY === 'bottom' ? G.top : G.bottom); }
   const x0 = rect ? e.x : e.x, x1 = rect ? e.x + e.w : e.x, y0 = rect ? e.y : e.y, y1 = rect ? e.y + e.h : e.y;
-  if (axis !== 'y') $('qX').value = r1(qRefX === 'left' ? x0 : pw - x1); if (axis !== 'x') $('qY').value = r1(qRefY === 'bottom' ? y0 : ph - y1);
+  if (axis !== 'y' && !T.full) $('qX').value = r1(qRefX === 'left' ? x0 : pw - x1); if (axis !== 'x' && !T.full) $('qY').value = r1(qRefY === 'bottom' ? y0 : ph - y1);
   document.querySelectorAll('#quickSheet .chip[data-rx]').forEach(b => b.classList.toggle('on', b.dataset.rx === qRefX));
   document.querySelectorAll('#quickSheet .chip[data-ry]').forEach(b => b.classList.toggle('on', b.dataset.ry === qRefY));
   $('qXl').textContent = (rect ? 'Krawędź ' : 'Środek ') + (qRefX === 'left' ? 'od lewej' : 'od prawej') + ' [cm]'; $('qYl').textContent = (rect ? 'Krawędź ' : 'Środek ') + (qRefY === 'bottom' ? $('qRefYb').textContent : $('qRefYt').textContent) + ' [cm]';
+  if (T.full) { $('qXl').textContent = 'Odległość ' + $(qRefX === 'left' ? 'qRefXl' : 'qRefXr').textContent + ' [cm]'; $('qYl').textContent = 'Odległość ' + $(qRefY === 'bottom' ? 'qRefYb' : 'qRefYt').textContent + ' [cm]'; }
 }
 document.querySelectorAll('#quickSheet .chip[data-rx]').forEach(b => b.onclick = () => { qRefX = b.dataset.rx; quickFill('x'); });
 document.querySelectorAll('#quickSheet .chip[data-ry]').forEach(b => b.onclick = () => { qRefY = b.dataset.ry; quickFill('y'); });
 $('qSave').onclick = () => {
   const e = quickEl; const T = TYPES[e.type] || TYPES.inne; const rect = T.kind === 'rect'; const [pw, ph] = surfDims(e.surf);
-  if (rect) { e.w = +$('qW').value || e.w; e.h = +$('qH').value || e.h; }
+  if (rect) { e.w = +$('qW').value || e.w; e.h = +$('qH').value || e.h; } else if (T.full) e.w = e.h = +$('qW').value || e.w;
   const dx = +$('qX').value, dy = +$('qY').value;
+  if (T.full) { for (let i = 0; i < 6; i++) { let G = colGaps(e); if (!isNaN(dx) && $('qX').value !== '') e.x += qRefX === 'left' ? dx - G.left : G.right - dx; G = colGaps(e); if (!isNaN(dy) && $('qY').value !== '') e.y += qRefY === 'bottom' ? dy - G.top : G.bottom - dy; } e.x = Math.round(e.x * 100) / 100; e.y = Math.round(e.y * 100) / 100; } else {
   if (!isNaN(dx) && $('qX').value !== '') e.x = r1(qRefX === 'left' ? dx : pw - dx - (rect ? e.w : 0));
   if (!isNaN(dy) && $('qY').value !== '') e.y = r1(qRefY === 'bottom' ? dy : ph - dy - (rect ? e.h : 0));
+  }
   e.fromAR = false; e.checked = true; $('quickSheet').classList.remove('on'); persist(); renderPlan(); renderElemList(); build3D(); toast('Wymiary zapisane ✓');
 };
 $('qMore').onclick = () => { $('quickSheet').classList.remove('on'); openForm(quickEl); };
@@ -731,8 +749,8 @@ function openForm(e, d) {
   $('fFromPhoto').textContent = e?.fromAR ? 'Zmierzone w AR – popraw wg miarki, jeśli trzeba.' : '';
   $('fDel').style.display = e ? '' : 'none'; updateFormLabels(); $('sheet').classList.add('on');
 }
-function updateFormLabels() { const T = TYPES[$('fType').value] || TYPES.inne; const ax = surfAxes($('fSurf').value); $('fXl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[0] + ' [cm]'; $('fYl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[1] + ' [cm]'; $('fWl').textContent = T.kind === 'point' ? 'Średnica [cm]' : 'Szerokość [cm]'; $('fHbox').style.display = T.kind === 'point' ? 'none' : ''; }
-$('fType').onchange = () => { const T = TYPES[$('fType').value]; if (!formEl) { $('fW').value = T.kind === 'rect' ? T.w : T.d; $('fH').value = T.kind === 'rect' ? T.h : T.d; $('fName').value = `${T.name} ${S.elements.filter(x => x.type === $('fType').value).length + 1}`; } updateFormLabels(); };
+function updateFormLabels() { const T = TYPES[$('fType').value] || TYPES.inne; $('fHbox').querySelector('label').textContent = T.full ? 'Głębokość [cm]' : 'Wysokość [cm]'; if (T.full) $('fSurf').value = 'floor'; $('fSurf').disabled = !!T.full; const ax = surfAxes($('fSurf').value); $('fXl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[0] + ' [cm]'; $('fYl').textContent = (T.kind === 'point' ? 'Środek – ' : '') + ax[1] + ' [cm]'; $('fWl').textContent = T.kind === 'point' ? 'Średnica [cm]' : 'Szerokość [cm]'; $('fHbox').style.display = T.kind === 'point' ? 'none' : ''; }
+$('fType').onchange = () => { const T = TYPES[$('fType').value]; if (!formEl) { $('fW').value = T.kind === 'rect' ? T.w : T.d; $('fH').value = T.kind === 'rect' ? T.h : T.d; $('fName').value = `${T.name} ${S.elements.filter(x => x.type === $('fType').value).length + 1}`; if (T.full) { const b = bounds(); $('fX').value = r1(b.maxx / 2 - (T.kind === 'rect' ? T.w / 2 : 0)); $('fY').value = r1(b.maxz / 2 - (T.kind === 'rect' ? T.h / 2 : 0)); } } updateFormLabels(); };
 $('fSurf').onchange = updateFormLabels;
 $('fCancel').onclick = () => { $('sheet').classList.remove('on'); formEl = null; };
 $('fDel').onclick = () => { if (formEl) S.elements = S.elements.filter(x => x.id !== formEl.id); $('sheet').classList.remove('on'); formEl = null; persist(); renderElemList(); };
@@ -797,7 +815,7 @@ $('gLeft').onclick = () => guideDir(-1); $('gRight').onclick = () => guideDir(1)
 $('gVal').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); guideOk(); } });
 
 /* ---------- raport, eksport ---------- */
-function elRows() { return S.elements.map(e => { const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; return { e, T, surf: e.surf, pw, ph, left: x0, right: pw - x1, bottom: y0, top: ph - y1 }; }); }
+function elRows() { return S.elements.map(e => { const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); if (T.full) { const G = colGaps(e); return { e, T, surf: e.surf, pw, ph, left: G.left, right: G.right, bottom: G.top, top: G.bottom }; } const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; return { e, T, surf: e.surf, pw, ph, left: x0, right: pw - x1, bottom: y0, top: ph - y1 }; }); }
 function renderReport() {
   const r = S.room, st = measuredStats(), nm = names();
   $('reportHead').innerHTML = `<h2>${esc(r.name || 'Pomieszczenie')}</h2>
@@ -947,6 +965,13 @@ function build3D(sel) {
   // elementy
   S.elements.forEach(e => {
     const T = TYPES[e.type] || TYPES.inne; let pts;
+    if (T.full) { // słup / kolumna: bryła od podłogi po sufit
+      const [x0, y0, x1, y1] = elBox(e), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; const geo = T.kind === 'rect' ? new THREE.BoxGeometry(e.w, H, e.h) : new THREE.CylinderGeometry(e.w / 2, e.w / 2, H, 40); const sel = selected === e.id;
+      const mats = (T.kind === 'rect' ? [0x9b9184, 0x9b9184, 0xb3a99b, 0x857c70, 0x8d8478, 0x8d8478] : [0x978d80, 0xb3a99b, 0x857c70]).map(c => new THREE.MeshBasicMaterial({ color: sel ? 0xd6a24a : c }));
+      const m = new THREE.Mesh(geo, mats); m.position.set(cx, H / 2, cy); m.userData.elId = e.id; roomGroup.add(m); pickables.push(m);
+      const ed = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: sel ? 0xffff00 : e.fromAR ? 0xf59e0b : 0x16a34a })); ed.position.copy(m.position); roomGroup.add(ed);
+      if (S.ui.showLabels && !guide3) { const lb = makeLabel(e.name, 'rgba(255,255,255,.92)', '#111', 11); lb.position.set(cx, H * 0.55, cy); roomGroup.add(lb); } return;
+    }
     if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(2, e.w / 2); for (let i = 0; i < 24; i++) pts.push([e.x + r * Math.cos(i / 24 * 6.2832), e.y + r * Math.sin(i / 24 * 6.2832)]); }
     const mesh = new THREE.Mesh(polyGeom(e.surf, pts, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.color), side: THREE.DoubleSide, transparent: true, opacity: selected === e.id ? 1 : 0.8 })); mesh.userData.elId = e.id; roomGroup.add(mesh); pickables.push(mesh);
     const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => V3(surfToWorld(S.room, e.surf, x, y, 1.5)))), new THREE.LineBasicMaterial({ color: selected === e.id ? 0xffff00 : 0x111111 })); roomGroup.add(edge);
@@ -959,6 +984,10 @@ function showDims(e) {
   const T = TYPES[e.type] || TYPES.inne; const [pw, ph] = surfDims(e.surf); const ax = surfAxes(e.surf); const wall = e.surf[0] === 'w';
   const x0 = T.kind === 'rect' ? e.x : e.x - e.w / 2, x1 = T.kind === 'rect' ? e.x + e.w : e.x + e.w / 2, y0 = T.kind === 'rect' ? e.y : e.y - e.w / 2, y1 = T.kind === 'rect' ? e.y + e.h : e.y + e.w / 2; const xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
   dimGroup = new THREE.Group();
+  if (T.full) {
+    const G = colGaps(e); [[[G.x0, G.cy], [G.x0 - G.left, G.cy], G.left], [[G.x1, G.cy], [G.x1 + G.right, G.cy], G.right], [[G.cx, G.y0], [G.cx, G.y0 - G.top], G.top], [[G.cx, G.y1], [G.cx, G.y1 + G.bottom], G.bottom]].forEach(([a, b, val]) => { dimGroup.add(lines([[a[0], 3, a[1]], [b[0], 3, b[1]]], 0xfacc15)); const lb = makeLabel(fmt(val) + ' cm', 'rgba(250,204,21,.95)', '#111', 12); lb.position.set((a[0] + b[0]) / 2, 8, (a[1] + b[1]) / 2); dimGroup.add(lb); });
+    scene.add(dimGroup); info.style.display = 'block'; info.innerHTML = `<b></b><span>${T.kind === 'rect' ? `${fmt(e.w)}×${fmt(e.h)}` : `Ø${fmt(e.w)}`} cm, od podłogi po sufit · do ścian: z lewej ${fmt(G.left)}, z prawej ${fmt(G.right)}, ściana 1 ${fmt(G.top)}, przeciwna ${fmt(G.bottom)}</span>`; info.querySelector('b').textContent = e.name; return;
+  }
   [[[x0, yc], [0, yc], x0], [[x1, yc], [pw, yc], pw - x1], [[xc, y0], [xc, 0], y0], [[xc, y1], [xc, ph], ph - y1]].forEach(([a, b, val]) => {
     dimGroup.add(lines([surfToWorld(S.room, e.surf, a[0], a[1], 3), surfToWorld(S.room, e.surf, b[0], b[1], 3)], 0xfacc15));
     const lb = makeLabel(fmt(val) + ' cm', 'rgba(250,204,21,.95)', '#111', 12); lb.position.copy(V3(surfToWorld(S.room, e.surf, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 6))); dimGroup.add(lb);
@@ -1008,7 +1037,7 @@ function reportText() {
   for (const s of surfs) {
     const rr = rows.filter(x => x.surf === s); if (!rr.length) continue; const [pw, ph] = surfDims(s); const ax = surfAxes(s); const wall = s[0] === 'w';
     L.push(`${surfName(s).toUpperCase()} (${fmt(pw)} × ${fmt(ph)} cm)`);
-    rr.forEach(x => L.push(`- ${x.e.name} [${x.T.name}]: ${ax[0]} ${fmt(x.left)}, od prawej ${fmt(x.right)}, ${ax[1]} ${fmt(x.bottom)}, ${wall ? 'od sufitu' : 'od przodu'} ${fmt(x.top)}; ${x.T.kind === 'rect' ? `${fmt(x.e.w)} × ${fmt(x.e.h)}` : `Ø ${fmt(x.e.w)}, środek ${fmt(x.e.x)} / ${fmt(x.e.y)}`} cm${x.e.note ? ' – ' + x.e.note : ''}`));
+    rr.forEach(x => x.T.full ? L.push(`- ${x.e.name} [${x.T.name}, od podłogi po sufit]: ${x.T.kind === 'rect' ? `${fmt(x.e.w)} × ${fmt(x.e.h)}` : `Ø ${fmt(x.e.w)}`} cm; do ścian: z lewej ${fmt(x.left)}, z prawej ${fmt(x.right)}, ściana 1 ${fmt(x.bottom)}, przeciwna ${fmt(x.top)}${x.e.note ? ' – ' + x.e.note : ''}`) : L.push(`- ${x.e.name} [${x.T.name}]: ${ax[0]} ${fmt(x.left)}, od prawej ${fmt(x.right)}, ${ax[1]} ${fmt(x.bottom)}, ${wall ? 'od sufitu' : 'od przodu'} ${fmt(x.top)}; ${x.T.kind === 'rect' ? `${fmt(x.e.w)} × ${fmt(x.e.h)}` : `Ø ${fmt(x.e.w)}, środek ${fmt(x.e.x)} / ${fmt(x.e.y)}`} cm${x.e.note ? ' – ' + x.e.note : ''}`));
     L.push('');
   }
   if (S.measures.length) { L.push('POMIARY ODLEGŁOŚCI'); S.measures.forEach(m => L.push(`- ${m.name} (${surfName(m.surf)}): ${fmt(m.len)} cm`)); }
@@ -1027,7 +1056,9 @@ function objText() {
   room.pts.forEach((_, k) => { const [pw, ph] = surfDims('w' + k); addPoly('Sciana_' + (k + 1), 'w' + k, [[0, 0], [pw, 0], [pw, ph], [0, ph]]); });
   const tris = earClip(room.pts); const fl = room.pts.map(p => [p.x, p.z]);
   addPoly('Podloga', 'floor', fl, 0, tris.map(t => [t[0], t[2], t[1]])); addPoly('Sufit', 'ceil', fl, 0, tris);
-  S.elements.forEach(e => { const T = TYPES[e.type] || TYPES.inne; let pts; if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(1, e.w / 2); for (let i = 0; i < 16; i++) pts.push([e.x + r * Math.cos(i / 16 * 6.2832), e.y + r * Math.sin(i / 16 * 6.2832)]); } addPoly(e.name, e.surf, pts, 1); });
+  S.elements.forEach(e => { const T = TYPES[e.type] || TYPES.inne; let pts; if (T.kind === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]]; else { pts = []; const r = Math.max(1, e.w / 2); for (let i = 0; i < 16; i++) pts.push([e.x + r * Math.cos(i / 16 * 6.2832), e.y + r * Math.sin(i / 16 * 6.2832)]); }
+    if (T.full) { L.push('g ' + e.name.replace(/\s+/g, '_')); const c = pts.length; for (const y of [0, room.H]) pts.forEach(p => L.push(`v ${r1(p[0])} ${r1(y)} ${r1(p[1])}`)); for (let i = 0; i < c; i++) { const j = (i + 1) % c; L.push(`f ${n + i + 1} ${n + c + i + 1} ${n + c + j + 1} ${n + j + 1}`); } L.push('f ' + pts.map((_, i) => n + c + c - i).join(' '), 'f ' + pts.map((_, i) => n + i + 1).join(' ')); n += 2 * c; return; }
+    addPoly(e.name, e.surf, pts, 1); });
   return L.join('\n');
 }
 /** DXF (ASCII, R12): rzut z wymiarami ścian u góry, pod nim widoki kolejnych ścian z elementami. */
@@ -1054,6 +1085,11 @@ function dxfText() {
   // elementy w rzucie
   S.elements.forEach(e => {
     const T = TYPES[e.type] || TYPES.inne;
+    if (T.full) { // słup / kolumna: obrys + przekątne (oznaczenie przekroju) + odległości do ścian
+      const G = colGaps(e), q = Math.SQRT1_2 * e.w / 2; if (T.kind === 'rect') { rect('SLUPY', e.x, -(e.y + e.h), e.w, e.h); line('SLUPY', G.x0, -G.y0, G.x1, -G.y1); line('SLUPY', G.x0, -G.y1, G.x1, -G.y0); } else { circ('SLUPY', e.x, -e.y, e.w / 2); line('SLUPY', G.cx - q, -G.cy - q, G.cx + q, -G.cy + q); line('SLUPY', G.cx - q, -G.cy + q, G.cx + q, -G.cy - q); }
+      text('OPISY', G.cx, -G.y1 - 10, 6, `${e.name} ${T.kind === 'rect' ? `${fmt(e.w)}x${fmt(e.h)}` : `fi ${fmt(e.w)}`}`, true);
+      [[G.x0, G.cy, G.x0 - G.left, G.cy, G.left], [G.x1, G.cy, G.x1 + G.right, G.cy, G.right], [G.cx, G.y0, G.cx, G.y0 - G.top, G.top], [G.cx, G.y1, G.cx, G.y1 + G.bottom, G.bottom]].forEach(([a, b, c, d, v]) => { if (v < 1) return; line('WYMIARY', a, -b, c, -d); text('WYMIARY', (a + c) / 2, -(b + d) / 2 + 2, 6, fmt(v), true); }); return;
+    }
     if (e.surf === 'floor' || e.surf === 'ceil') { if (T.kind === 'rect') rect('ELEMENTY', e.x, -(e.y + e.h), e.w, e.h); else circ('ELEMENTY', e.x, -e.y, Math.max(1, e.w / 2)); text('OPISY', e.x + 3, -e.y + 3, 4, e.name); return; }
     const f = wallFrame(room.pts, +e.surf.slice(1)); const a = [f.o[0] + f.u[0] * e.x, -(f.o[2] + f.u[2] * e.x)], b = [f.o[0] + f.u[0] * (e.x + e.w), -(f.o[2] + f.u[2] * (e.x + e.w))]; const nx = f.n[0] * 6, ny = -f.n[2] * 6;
     if (T.kind === 'rect') { line('OTWORY', a[0] + nx, a[1] + ny, b[0] + nx, b[1] + ny); line('OTWORY', a[0], a[1], a[0] + nx, a[1] + ny); line('OTWORY', b[0], b[1], b[0] + nx, b[1] + ny); text('OPISY', (a[0] + b[0]) / 2 + nx * 1.8, (a[1] + b[1]) / 2 + ny * 1.8, 4, `${e.name} ${fmt(e.w)}x${fmt(e.h)} h=${fmt(e.y)}`, true); }
@@ -1078,7 +1114,7 @@ function dxfText() {
   }
   const layer = (name, color) => ['0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS'];
   return ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '5', '0', 'ENDSEC',
-    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '7', ...layer('PRZEKATNE', 8), ...layer('SCIANY', 7), ...layer('OTWORY', 4), ...layer('ELEMENTY', 1), ...layer('OPISY', 8), ...layer('WYMIARY', 3), ...layer('WYMIARY_BRAK', 1), '0', 'ENDTAB', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '8', ...layer('SLUPY', 6), ...layer('PRZEKATNE', 8), ...layer('SCIANY', 7), ...layer('OTWORY', 4), ...layer('ELEMENTY', 1), ...layer('OPISY', 8), ...layer('WYMIARY', 3), ...layer('WYMIARY_BRAK', 1), '0', 'ENDTAB', '0', 'ENDSEC',
     '0', 'SECTION', '2', 'ENTITIES', ...E, '0', 'ENDSEC', '0', 'EOF'].join('\n');
 }
 
@@ -1133,7 +1169,7 @@ const AR = { corners: [], floorY: null, ceilY: null, closed: false, pending: [],
 let work = null, armSecond = false, armAlign = false, alignFirst = null;
 const motion = { last: null, speed: 0, rot: 0, moving: false, hist: [] }; // ruch telefonu + historia celów (uśrednianie)        // aktywna ściana robocza: {o:[x,y,z] punkt bazowy na podłodze, u:[..] kierunek wzdłuż ściany, n:[..] normalna (do aparatu), k, along0}
 let heightBase = null;  // punkt bazowy pomiaru wysokości {o, n}
-const FLOOR_TYPES = ['odplyw']; const CEIL_TYPES = ['lampa'];
+const FLOOR_TYPES = ['odplyw', 'slup', 'kolumna']; const CEIL_TYPES = ['lampa'];
 function arReset() { AR.corners = []; AR.floorY = null; AR.ceilY = null; AR.closed = false; AR.pending = []; AR.origin = null; AR.rot = null; arMode = 'corners'; target = null; work = null; heightBase = null; }
 const horiz = d => { const v = [d[0], 0, d[2]]; const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; };
 function rayPlane(o, n) { // przecięcie promienia widzenia z płaszczyzną pionową (o, n)

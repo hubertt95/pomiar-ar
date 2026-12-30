@@ -60,12 +60,18 @@ class OverlayView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                 if (T?.rect == true) { val p00 = o + u * (e.x / 100) + V3(0.0, e.y / 100, 0.0); val p10 = p00 + u * (e.w / 100); val p01 = p00 + V3(0.0, e.h / 100, 0.0); val p11 = p10 + V3(0.0, e.h / 100, 0.0)
                     line(c, p00, p10, pOrange); line(c, p10, p11, pOrange); line(c, p11, p01, pOrange); line(c, p01, p00, pOrange); project(p01)?.let { c.drawText(e.name, it.x, it.y - 10, pTextO) } }
                 else dot(c, o + u * (e.x / 100) + V3(0.0, e.y / 100, 0.0), pOrangeFill, 10f, e.name, pTextO)
+            } else if (e.type == "slup" || e.type == "kolumna") {
+                val h = V3(0.0, (m.H ?: 250.0) / 100, 0.0); val r = e.w / 2
+                val base = (if (e.type == "slup") listOf(P2(e.x, e.y), P2(e.x + e.w, e.y), P2(e.x + e.w, e.y + e.h), P2(e.x, e.y + e.h)) else (0 until 16).map { P2(e.x + r * kotlin.math.cos(it * Math.PI / 8), e.y + r * kotlin.math.sin(it * Math.PI / 8)) }).map { m.fromRoom(it) }
+                for (i in base.indices) { val a = base[i]; val b = base[(i + 1) % base.size]; line(c, a, b, pOrange); line(c, a + h, b + h, pOrange); if (e.type == "slup" || i % 4 == 0) line(c, a, a + h, pOrange) }
+                project(base[0] + V3(0.0, 1.2, 0.0))?.let { c.drawText(e.name, it.x + 12, it.y, pTextO) }
             } else { val p = m.fromRoom(P2(e.x, e.y)); dot(c, if (e.surf == "ceil") V3(p.x, fy + (m.H ?: 250.0) / 100, p.z) else p, pOrangeFill, 10f, e.name, pTextO) }
         }
         // punkt bazowy wysokości / ściany
         m.heightBase?.let { hb -> dot(c, hb, pGreenFill, 12f); line(c, hb, hb + V3(0.0, 3.0, 0.0), pDash) }
         // oczekujący narożnik elementu + gumka
-        if (m.pending.isNotEmpty()) { val a = m.pending[0].p; dot(c, a, pOrangeFill, 10f)
+        if (m.type.full) for (i in m.pending.indices) { dot(c, m.pending[i].p, pOrangeFill, 10f); if (i > 0) line(c, m.pending[i - 1].p, m.pending[i].p, pOrange) }
+        if (m.pending.isNotEmpty()) { val a = m.pending[0].p; dot(c, a, pOrangeFill, 10f); if (m.type.full) m.target?.let { line(c, m.pending.last().p, it.p, pDash) }
             m.target?.let { t -> if (t.kind == "wall" || t.kind == "model") { val b = t.p; val p10 = V3(b.x, a.y, b.z); val p01 = V3(a.x, b.y, a.z)
                 line(c, a, p10, pOrange); line(c, p10, b, pOrange); line(c, b, p01, pOrange); line(c, p01, a, pOrange) } } }
         // celownik

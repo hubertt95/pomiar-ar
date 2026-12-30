@@ -159,4 +159,17 @@ class MeasureTest {
         for (i in 1..20) f.update(1000L + i * 100, 0.0, listOf(-1.30 to 0.4, -1.50 to 2.0, -1.52 to 0.5, -0.75 to 1.0))
         assertTrue(f.ready); assertEquals(-1.504, f.y!!, 0.01)
     }
+
+    @Test fun columns() {
+        val m = Measure(); buildRoom(m); m.setMode(Mode.ELEMENTS); val c = V3(2.1, 0.0, 3.0)
+        fun g(x: Double, z: Double) = V3(x, floorY, z)
+        m.typeKey = "slup"; assertTrue(tapAt(m, c, g(1.0, 1.4))); assertTrue(tapAt(m, c, g(1.4, 1.4))); assertTrue(tapAt(m, c, g(1.4, 1.1)))
+        var e = m.elements.last(); assertEquals("floor", e.surf); assertEquals(100.0, e.x, 1.5); assertEquals(110.0, e.y, 1.5); assertEquals(40.0, e.w, 1.0); assertEquals(30.0, e.h, 1.0)
+        // drugi bok niewidoczny: kwadrat za widocznym bokiem; bok równoległy do osi z
+        tapAt(m, c, g(3.0, 1.5)); tapAt(m, c, g(3.0, 1.8)); m.finishColumn(); e = m.elements.last(); assertEquals(300.0, e.x, 1.5); assertEquals(150.0, e.y, 1.5); assertEquals(30.0, e.w, 1.0); assertEquals(30.0, e.h, 1.0)
+        // kolumna fi 36, środek (1.6, 1.2): stuknięcia w punkty styczności widziane z miejsca c
+        m.typeKey = "kolumna"; val ox = 1.6; val oz = 1.2; val r = 0.18; val dx = ox - c.x; val dz = oz - c.z; val d = Math.hypot(dx, dz); val l = Math.sqrt(d * d - r * r); val al = Math.asin(r / d); val b = Math.atan2(dz, dx)
+        for (s in listOf(-1, 1)) assertTrue(tapAt(m, c, g(c.x + l * Math.cos(b + s * al), c.z + l * Math.sin(b + s * al))))
+        e = m.elements.last(); assertEquals(160.0, e.x, 1.5); assertEquals(120.0, e.y, 1.5); assertEquals(36.0, e.w, 0.5); assertEquals(3, m.elements.size)
+    }
 }

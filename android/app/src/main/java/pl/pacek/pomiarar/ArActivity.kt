@@ -73,7 +73,7 @@ class ArActivity : AppCompatActivity() {
         b.modeElements.setOnClickListener { setMode(Mode.ELEMENTS) }
         b.btnAdd.setOnClickListener { doTap() }
         b.btnUndo.setOnClickListener { m.undo(); refreshUi() }
-        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS && !m.closed) { m.closeOutline(); advance(false, null) } else m.toggleAlign(); refreshUi() }
+        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS && !m.closed) { m.closeOutline(); advance(false, null) } else if (squareReady()) m.finishColumn() else m.toggleAlign(); refreshUi() }
         b.btnFinish.setOnClickListener { finishDialog() }
         b.typeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, EL_TYPES.map { it.name })
         b.typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -98,6 +98,7 @@ class ArActivity : AppCompatActivity() {
         refreshUi()
     }
 
+    private fun squareReady() = m.mode == Mode.ELEMENTS && m.typeKey == "slup" && m.pending.size == 2
     private fun doTap() { val c = m.closed; val h = m.H; m.tap(System.currentTimeMillis()); advance(c, h); refreshUi() }
     /** Po zamknięciu obrysu od razu wysokość, po wysokości od razu elementy. */
     private fun advance(wasClosed: Boolean, hadH: Double?) {
@@ -107,7 +108,7 @@ class ArActivity : AppCompatActivity() {
 
     private fun refreshUi() {
         b.hint.text = m.hintText()
-        b.btnClose.text = if (!m.closed) "Zamknij obrys" else if (m.align > 0) "Gotowe" else "Wyrównaj szkielet"
+        b.btnClose.text = if (!m.closed) "Zamknij obrys" else if (squareReady()) "Kwadratowy ✓" else if (m.align > 0) "Gotowe" else "Wyrównaj szkielet"
         b.btnClose.visibility = if (m.closed || m.mode == Mode.CORNERS) View.VISIBLE else View.GONE
         b.status.text = buildString {
             append(if (m.closed) "obrys ✓ ${m.roomPts.size} ścian" else "narożniki: ${m.corners.size}")
