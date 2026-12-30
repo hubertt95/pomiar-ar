@@ -61,10 +61,10 @@ class OverlayView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                     line(c, p00, p10, pOrange); line(c, p10, p11, pOrange); line(c, p11, p01, pOrange); line(c, p01, p00, pOrange); project(p01)?.let { c.drawText(e.name, it.x, it.y - 10, pTextO) } }
                 else dot(c, o + u * (e.x / 100) + V3(0.0, e.y / 100, 0.0), pOrangeFill, 10f, e.name, pTextO)
             } else if (e.type == "slup" || e.type == "kolumna") {
-                val h = V3(0.0, (m.H ?: 250.0) / 100, 0.0); val r = e.w / 2
+                val r = e.w / 2
                 val base = (if (e.type == "slup") listOf(P2(e.x, e.y), P2(e.x + e.w, e.y), P2(e.x + e.w, e.y + e.h), P2(e.x, e.y + e.h)) else (0 until 16).map { P2(e.x + r * kotlin.math.cos(it * Math.PI / 8), e.y + r * kotlin.math.sin(it * Math.PI / 8)) }).map { m.fromRoom(it) }
-                for (i in base.indices) { val a = base[i]; val b = base[(i + 1) % base.size]; line(c, a, b, pOrange); line(c, a + h, b + h, pOrange); if (e.type == "slup" || i % 4 == 0) line(c, a, a + h, pOrange) }
-                project(base[0] + V3(0.0, 1.2, 0.0))?.let { c.drawText(e.name, it.x + 12, it.y, pTextO) }
+                for (i in base.indices) { val a = base[i]; val b = base[(i + 1) % base.size]; line(c, a, b, pOrange) } // w AR tylko obrys na podłodze; bryłę pokazuje model 3D
+                project(base[0])?.let { c.drawText(e.name, it.x + 12, it.y, pTextO) }
             } else { val p = m.fromRoom(P2(e.x, e.y)); dot(c, if (e.surf == "ceil") V3(p.x, fy + (m.H ?: 250.0) / 100, p.z) else p, pOrangeFill, 10f, e.name, pTextO) }
         }
         // punkt bazowy wysokości / ściany
