@@ -112,6 +112,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <div class="field" style="flex:1"><label>Wysokość H [cm]</label><input id="rH" type="number" inputmode="decimal" step="0.1"></div>
     </div>
     <button class="btn pri big blk btnGuide" style="margin:10px 0">📏 Wpisz wymiary z miarki</button>
+    <div class="hint" id="outWarn" style="display:none;background:#fef2f2;border-color:#fecaca;color:#7f1d1d"><span id="outWarnT"></span><br><button class="btn sm btnDiag" style="margin-top:6px">⤢ Wpisz przekątną</button></div>
     <div class="hint" id="planHint">Stuknij <b>ścianę</b> lub <b>element</b>, aby wpisać wymiar z miarki. <span style="color:#f59e0b">Pomarańczowy</span> = pomiar AR (orientacyjny), <span style="color:#16a34a">zielony</span> = wpisany z miarki, <span style="color:#dc2626">czerwony</span> = brak.</div>
     <div class="chips" style="margin-bottom:8px">
       <button class="chip" id="presetRect">▭ Prostokąt</button>
@@ -119,7 +120,8 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
       <button class="chip" id="addBump">⊓ Wypustka / wnęka</button>
       <button class="chip" id="addVertex">＋ Narożnik na krawędzi</button>
       <button class="chip" id="delVertex">－ Usuń narożnik</button>
-      <label class="chip"><input type="checkbox" id="orthoChk" checked> kąty proste</label>
+      <label class="chip"><input type="checkbox" id="orthoChk" checked> kąty proste w pomiarze AR</label>
+      <button class="chip btnDiag">⤢ Przekątna</button>
     </div>
     <h3>Ściany</h3>
     <div id="wallList" class="list"></div>
@@ -152,7 +154,7 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
     <div class="small muted" id="gInfo"></div>
     <div class="gr" id="gDirs"><button class="btn big" id="gLeft">◀ W lewo</button><button class="btn big" id="gRight">W prawo ▶</button></div>
     <div class="gr" id="gForm"><input id="gVal" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="Wymiar w centymetrach"><span>cm</span><button class="btn pri big" id="gOk">Dalej ✓</button></div>
-    <div class="gr"><button class="btn sm" id="gBack">‹ Wstecz</button><button class="btn sm" id="gSkip">Pomiń</button><button class="btn pri big" id="gDone" style="flex:1">Gotowe</button></div>
+    <div class="gr"><button class="btn sm" id="gBack">‹ Wstecz</button><button class="btn sm" id="gSkip">Pomiń</button><button class="btn sm btnDiag" id="gDiag">⤢ Przekątna</button><button class="btn pri big" id="gDone" style="flex:1">Gotowe</button></div>
   </div>
 </section>
 
@@ -204,6 +206,12 @@ nav button i{font-style:normal;font-size:17px}nav button.on{color:var(--accent)}
   <h2 id="lsTitle">Wymiar</h2><p class="small muted" id="lsInfo"></p>
   <div class="field"><label>Rzeczywisty wymiar [cm]</label><input id="lsVal" type="number" inputmode="decimal" step="0.1"></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="lsBump">⊓ Wypustka / wnęka</button><button class="btn" id="lsFree">Zwolnij</button><span style="flex:1"></span><button class="btn" id="lsCancel">Anuluj</button><button class="btn pri" id="lsApply">Zastosuj</button></div>
+</div></div>
+<!-- Arkusz: przekątna -->
+<div class="sheet" id="diagSheet"><div class="box">
+  <h2>Przekątna z miarki</h2><p class="small muted">Zmierz po podłodze między dwoma narożnikami. Numery narożników są na rzucie.</p>
+  <div class="row"><div class="field"><label>Od</label><select id="dgA"></select></div><div class="field"><label>Do</label><select id="dgB"></select></div><div class="field"><label>Długość [cm]</label><input id="dgV" type="text" inputmode="decimal"></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn dng sm" id="dgDel">Usuń</button><span style="flex:1"></span><button class="btn" id="dgCancel">Anuluj</button><button class="btn pri" id="dgOk">Zapisz</button></div>
 </div></div>
 <!-- Arkusz: wypustka / wnęka na ścianie -->
 <div class="sheet" id="bumpSheet"><div class="box">
@@ -451,7 +459,7 @@ function surfName(surf) { if (surf === 'floor') return 'Podłoga'; if (surf === 
 function bounds() { const xs = S.room.pts.map(p => p.x), zs = S.room.pts.map(p => p.z); return { minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) }; }
 function surfDims(surf) { if (surf === 'floor' || surf === 'ceil') { const b = bounds(); return [b.maxx, b.maxz]; } return [edgeLen(+surf.slice(1)), S.room.H]; }
 const surfAxes = surf => (surf === 'floor' || surf === 'ceil') ? ['X rzutu (od lewej)', 'Y rzutu (od ściany 1)'] : ['od lewej', 'od podłogi'];
-function normalizeRoom() { if (polyArea(S.room.pts) < 0) S.room.pts.reverse(); const b = bounds(); if (Math.abs(b.minx) > 1e-6 || Math.abs(b.minz) > 1e-6) S.room.pts.forEach(p => { p.x = r1(p.x - b.minx); p.z = r1(p.z - b.minz); }); }
+function normalizeRoom() { if (polyArea(S.room.pts) < 0) S.room.pts.reverse(); const b = bounds(); if (Math.abs(b.minx) > 1e-6 || Math.abs(b.minz) > 1e-6) S.room.pts.forEach(p => { p.x = Math.round((p.x - b.minx) * 1e4) / 1e4; p.z = Math.round((p.z - b.minz) * 1e4) / 1e4; }); }
 function measuredStats() { const total = N() + 1; let done = 0, ar = 0; for (let k = 0; k < N(); k++) { const s = edgeSrc(k); if (s === 'typed') done++; else if (s === 'ar') ar++; } const hs = hSrcOf(); if (hs === 'typed') done++; else if (hs === 'ar') ar++; return { done, ar, total }; }
 const srcLabel = s => s === 'ar' ? 'pomiar AR' : s === 'typed' ? '✓ z miarki' : 'brak pomiaru';
 
@@ -482,17 +490,64 @@ function rerender() { persist(); fillPlanFields(); renderPlan(); renderWallList(
 
 /* ---------- edycja obrysu ---------- */
 function setEdgeLength(k, L) { S.room.lens[k] = L; S.room.src[k] = 'typed'; solveOutline(); }
-/** Obrys z długości ścian: kierunki zostają, wpisane z miarki są święte, różnicę domknięcia biorą na siebie ściany niezmierzone (proporcjonalnie do długości).
- *  Gdy wszystkie są wpisane i się nie domykają (pomyłka albo krzywy pokój) – rysunek domyka się minimalną korektą, wpisane liczby zostają. Zwraca tę niezgodność [cm]. */
+/** Obrys z długości ścian. WYMIAR Z MIARKI JEST ŚWIĘTY: 1) różnicę biorą na siebie ściany niezmierzone, kąty zostają;
+ *  2) gdy to nie wystarcza (np. równoległe ściany 500 i 600) – zmieniają się KĄTY, długości i przekątne zostają dokładne. */
 function solveOutline() {
-  const n = N(), P = S.room.pts; const E = P.map((a, k) => { const b = P[(k + 1) % n], c = Math.hypot(b.x - a.x, b.z - a.z) || 1; const typed = edgeSrc(k) === 'typed'; const L = typed ? S.room.lens[k] : c; return { dx: (b.x - a.x) / c, dz: (b.z - a.z) / c, L, typed, w: L * (typed ? 1e-5 : 1) }; });
-  const add = () => { let rx = 0, rz = 0, a = 0, b = 0, d = 0; for (const e of E) { rx += e.dx * e.L; rz += e.dz * e.L; a += e.w * e.dx * e.dx; b += e.w * e.dx * e.dz; d += e.w * e.dz * e.dz; } const det = a * d - b * b; if (Math.abs(det) < 1e-12) return; const lx = (d * rx - b * rz) / det, lz = (a * rz - b * rx) / det; for (const e of E) e.nl = e.L - e.w * (e.dx * lx + e.dz * lz); };
-  add(); if (E.some(e => !(e.nl > 3))) { for (const e of E) e.w = e.L; add(); } // nie dopuszczamy ścian zerowych/ujemnych
-  if (E.some(e => !(e.nl > 0))) return 0;
-  let x = P[0].x, z = P[0].z; const out = []; for (const e of E) { out.push({ x, z }); x += e.dx * e.nl; z += e.dz * e.nl; } S.room.pts = out;
-  E.forEach((e, k) => { if (!e.typed && S.room.lens[k] != null) S.room.lens[k] = r1(e.nl); });
-  normalizeRoom(); return r1(E.reduce((m, e) => m + (e.typed ? Math.abs(e.nl - e.L) : 0), 0));
+  const n = N(), P = S.room.pts, R = S.room; const ang = P.map((a, k) => { const b = P[(k + 1) % n]; return Math.atan2(b.z - a.z, b.x - a.x); });
+  if (!R.dir0 || R.dir0.length !== n) R.dir0 = ang.map(t => { const q = Math.round(t / (Math.PI / 2)) * Math.PI / 2; return R.ortho && Math.abs(t - q) < 0.2 ? q : t; });
+  const D = R.dir0, diags = R.diags || [];
+  const E = P.map((a, k) => { const typed = edgeSrc(k) === 'typed'; const L = typed ? R.lens[k] : edgeLen(k); return { dx: Math.cos(D[k]), dz: Math.sin(D[k]), L, typed, w: L * (typed ? 1e-5 : 1) }; });
+  const add = () => { let rx = 0, rz = 0, a = 0, b = 0, d = 0; for (const e of E) { rx += e.dx * e.L; rz += e.dz * e.L; a += e.w * e.dx * e.dx; b += e.w * e.dx * e.dz; d += e.w * e.dz * e.dz; } const det = a * d - b * b; if (Math.abs(det) < 1e-12) { E.forEach(e => e.nl = e.L); return; } const lx = (d * rx - b * rz) / det, lz = (a * rz - b * rx) / det; for (const e of E) e.nl = e.L - e.w * (e.dx * lx + e.dz * lz); };
+  add(); if (E.some(e => !(e.nl > 3))) { for (const e of E) e.w = e.L; add(); }
+  let x = 0, z = 0; let out = []; for (const e of E) { out.push({ x, z }); x += e.dx * e.nl; z += e.dz * e.nl; }
+  if (diags.length || E.some(e => e.typed && Math.abs(e.nl - e.L) > 0.05)) out = bendOutline(out, E, D, diags);
+  R.pts = out; normalizeRoom(); E.forEach((e, k) => { if (!e.typed && R.lens[k] != null) R.lens[k] = r1(edgeLen(k)); });
 }
+const angWrap = t => Math.atan2(Math.sin(t), Math.cos(t));
+/** Levenberg–Marquardt: długości wpisane i przekątne (waga 100) ściśle, narożniki jak najbliżej pierwotnych kątów, ściany z AR miękko. */
+function bendOutline(p0, E, D, diags) {
+  const n = p0.length, v = p0.flatMap(p => [p.x, p.z]), turn = D.map((t, k) => angWrap(t - D[(k + n - 1) % n]));
+  const res = v => { const r = [], at = i => [v[2 * i], v[2 * i + 1]], dist = (i, j) => { const a = at(i), b = at(j); return Math.hypot(b[0] - a[0], b[1] - a[1]); }; const th = E.map((_, k) => { const a = at(k), b = at((k + 1) % n); return Math.atan2(b[1] - a[1], b[0] - a[0]); });
+    E.forEach((e, k) => { r.push((dist(k, (k + 1) % n) - e.L) * (e.typed ? 1000 : 0.3)); r.push(angWrap(th[k] - th[(k + n - 1) % n] - turn[k]) * 100); }); diags.forEach(d => r.push((dist(d.i, d.j) - d.L) * 1000)); return r; };
+  const cost = r => r.reduce((a, q) => a + q * q, 0); let r = res(v), c = cost(r), mu = 1; const m = 2 * n;
+  for (let it = 0; it < 80; it++) {
+    const J = v.map((_, j) => { const w = v.slice(); w[j] += 1e-4; return res(w).map((q, i) => (q - r[i]) / 1e-4); }); let ok = false, gain = 0;
+    for (let t = 0; t < 10 && !ok; t++) {
+      const A = J.map((a, i) => [...J.map((b, j) => a.reduce((s, q, l) => s + q * b[l], 0) + (i === j ? mu : 0)), -a.reduce((s, q, l) => s + q * r[l], 0)]);
+      for (let i = 0; i < m; i++) { let b = i; for (let k = i + 1; k < m; k++) if (Math.abs(A[k][i]) > Math.abs(A[b][i])) b = k; [A[i], A[b]] = [A[b], A[i]]; for (let k = i + 1; k < m; k++) { const f = A[k][i] / A[i][i]; if (f) for (let l = i; l <= m; l++) A[k][l] -= f * A[i][l]; } }
+      const dx = Array(m); for (let i = m - 1; i >= 0; i--) { let s = A[i][m]; for (let k = i + 1; k < m; k++) s -= A[i][k] * dx[k]; dx[i] = s / A[i][i]; }
+      const w = v.map((q, i) => q + dx[i]), r2 = res(w), c2 = cost(r2); if (c2 < c) { gain = c - c2; for (let i = 0; i < m; i++) v[i] = w[i]; r = r2; c = c2; mu = Math.max(1e-6, mu / 5); ok = true; } else mu *= 6;
+    }
+    if (!ok || gain < 1e-10) break;
+  }
+  const a = D[0] - Math.atan2(v[3] - v[1], v[2] - v[0]), co = Math.cos(a), si = Math.sin(a); return p0.map((_, i) => ({ x: co * v[2 * i] - si * v[2 * i + 1], z: si * v[2 * i] + co * v[2 * i + 1] })); // ściana 1 zostaje w swoim kierunku
+}
+/** Czy obrys jest skośny (max zmiana kąta narożnika [°]) i czy wpisane wymiary w ogóle dają się połączyć (miss [cm]). */
+function outlineState() {
+  const n = N(), D = S.room.dir0; let skew = 0, miss = 0; if (D && D.length === n) { const th = k => { const a = S.room.pts[k], b = S.room.pts[(k + 1) % n]; return Math.atan2(b.z - a.z, b.x - a.x); }; for (let k = 0; k < n; k++) { const q = (k + n - 1) % n; skew = Math.max(skew, Math.abs(angWrap(th(k) - th(q) - D[k] + D[q])) * 180 / Math.PI); } }
+  for (let k = 0; k < n; k++) if (edgeSrc(k) === 'typed') miss = Math.max(miss, Math.abs(edgeLen(k) - S.room.lens[k])); (S.room.diags || []).forEach(d => { miss = Math.max(miss, Math.abs(vertDist(d.i, d.j) - d.L)); }); return { skew, miss };
+}
+const vertDist = (i, j) => Math.hypot(S.room.pts[i].x - S.room.pts[j].x, S.room.pts[i].z - S.room.pts[j].z);
+function outlineMsg() {
+  const { skew, miss } = outlineState(); if (miss > 0.5) return `Z tych wymiarów nie da się złożyć zamkniętego obrysu (brakuje ${fmt(miss)} cm). Któryś jest błędny – sprawdź.`;
+  if (skew < 0.15) return ''; const t = k => edgeSrc(k) === 'typed', l = S.room.lens; let pair = '';
+  if (N() === 4) for (const k of [0, 1]) if (t(k) && t(k + 2) && Math.abs(l[k] - l[k + 2]) > 0.4) pair += (pair ? ', a ' : '') + `ściany ${k + 1} i ${k + 3} różnią się o ${fmt(Math.abs(l[k] - l[k + 2]))} cm`;
+  return `${pair ? pair[0].toUpperCase() + pair.slice(1) + '. ' : ''}Pokój nie trzyma kątów prostych (do ${fmt(skew)}°), narysowałem go skośnie, dokładnie z Twoich wymiarów.${skew > 4 ? ' Różnica jest duża – sprawdź, czy to nie pomyłka.' : ''}${(S.room.diags || []).length ? '' : ' Zmierz przekątną, żeby kąty były pewne.'}`;
+}
+/* ---------- przekątne ---------- */
+function openDiag(i = 0, j = 2) {
+  const opt = S.room.pts.map((_, q) => `<option value="${q}">narożnik ${q + 1}</option>`).join(''); $('dgA').innerHTML = $('dgB').innerHTML = opt; $('dgA').value = i; $('dgB').value = Math.min(j, N() - 1); const ex = () => (S.room.diags || []).find(d => d.i === Math.min(+$('dgA').value, +$('dgB').value) && d.j === Math.max(+$('dgA').value, +$('dgB').value));
+  const upd = () => { const e = ex(); $('dgV').value = e ? String(e.L).replace('.', ',') : ''; $('dgV').placeholder = 'teraz na rysunku ' + fmt(vertDist(+$('dgA').value, +$('dgB').value)); $('dgDel').style.display = e ? '' : 'none'; }; $('dgA').onchange = $('dgB').onchange = upd; upd();
+  $('dgDel').onclick = () => { const e = ex(); S.room.diags = S.room.diags.filter(d => d !== e); solveOutline(); diagEnd('Przekątna usunięta'); };
+  $('diagSheet').classList.add('on'); setTimeout(() => $('dgV').focus(), 50);
+}
+function diagEnd(t) { $('diagSheet').classList.remove('on'); rerender(); if (guide && guide.phase === 'done') guideRender(); toast(t); }
+$('dgCancel').onclick = () => $('diagSheet').classList.remove('on'); document.querySelectorAll('.btnDiag').forEach(b => b.onclick = () => openDiag());
+$('dgOk').onclick = () => {
+  const a = +$('dgA').value, b = +$('dgB').value, i = Math.min(a, b), j = Math.max(a, b), n = N(), L = plNum('dgV'); if (i === j || j - i === 1 || (i === 0 && j === n - 1)) { toast('Wybierz dwa narożniki, które nie są przy tej samej ścianie'); return; } if (!(L > 1)) { toast('Wpisz przekątną w cm'); return; }
+  const back = JSON.stringify(S.room), before = outlineState().skew; S.room.diags = [...(S.room.diags || []).filter(d => !(d.i === i && d.j === j)), { i, j, L }]; solveOutline(); const { miss, skew } = outlineState();
+  if (miss > 0.5 || skew > Math.max(15, before + 10)) { S.room = JSON.parse(back); toast('Taka przekątna nie pasuje do wpisanych ścian – sprawdź pomiar'); return; } diagEnd('Przekątna zapisana ✓');
+};
 function remapAfterTopology(mapIdx) {
   const nl = {}, ns = {}; for (const [k, v] of Object.entries(S.room.lens)) { const nk = mapIdx(+k); if (nk >= 0) { nl[nk] = v; ns[nk] = S.room.src[k]; } } S.room.lens = nl; S.room.src = ns;
   S.elements.forEach(e => { if (e.surf[0] === 'w') { const nk = mapIdx(+e.surf.slice(1)); e.surf = 'w' + Math.max(0, nk); } });
@@ -500,17 +555,18 @@ function remapAfterTopology(mapIdx) {
 function setPreset(kind) {
   const b = bounds(); const W = Math.max(100, b.maxx), D = Math.max(100, b.maxz);
   S.room.pts = kind === 'L' ? [{ x: 0, z: 0 }, { x: W, z: 0 }, { x: W, z: r1(D * 0.55) }, { x: r1(W * 0.6), z: r1(D * 0.55) }, { x: r1(W * 0.6), z: D }, { x: 0, z: D }] : [{ x: 0, z: 0 }, { x: W, z: 0 }, { x: W, z: D }, { x: 0, z: D }];
-  S.room.lens = {}; S.room.src = {}; S.elements.forEach(e => { if (e.surf[0] === 'w' && +e.surf.slice(1) >= N()) e.surf = 'w0'; });
+  S.room.lens = {}; S.room.src = {}; delete S.room.dir0; delete S.room.diags; S.elements.forEach(e => { if (e.surf[0] === 'w' && +e.surf.slice(1) >= N()) e.surf = 'w0'; });
   planSel = null; rerender();
 }
 function addVertexOnEdge(k) {
   const n = N(), a = S.room.pts[k], b = S.room.pts[(k + 1) % n]; S.room.pts.splice(k + 1, 0, { x: r1((a.x + b.x) / 2), z: r1((a.z + b.z) / 2) });
+  if (S.room.dir0?.length === n) S.room.dir0.splice(k + 1, 0, S.room.dir0[k]); (S.room.diags || []).forEach(d => { if (d.i > k) d.i++; if (d.j > k) d.j++; });
   const lens = { ...S.room.lens }; delete lens[k]; S.room.lens = lens; remapAfterTopology(i => i > k ? i + 1 : i); planSel = { kind: 'vertex', i: k + 1 }; rerender();
 }
 function removeVertex(i) {
   if (N() <= 3) { toast('Minimum 3 narożniki'); return; }
   const prev = (i + N() - 1) % N(); const lens = { ...S.room.lens }; delete lens[prev]; delete lens[i]; S.room.lens = lens;
-  S.room.pts.splice(i, 1); remapAfterTopology(j => j === i ? -1 : j > i ? j - 1 : j); planSel = null; normalizeRoom(); rerender();
+  delete S.room.dir0; delete S.room.diags; S.room.pts.splice(i, 1); remapAfterTopology(j => j === i ? -1 : j > i ? j - 1 : j); planSel = null; normalizeRoom(); rerender();
 }
 
 /* ---------- arkusz wymiaru ---------- */
@@ -538,7 +594,9 @@ function addBump(k, x, w, d) {
   const m = segs.length, mp = j => j < k ? j : j > k ? j + m - 1 : -1; const out = []; P.forEach((p, i) => { if (i === k) out.push(...segs.map(s => ({ ...s.p }))); else out.push(i === next && !R ? at(len, d) : { ...p }); });
   const nl = {}, ns = {}; for (let j = 0; j < n; j++) if (j !== k && lens[j] != null) { nl[mp(j)] = lens[j]; ns[mp(j)] = srcs[j]; } segs.forEach((s, i) => { if (s.s !== 'none') { nl[k + i] = r1(s.l); ns[k + i] = s.s; } });
   S.elements.forEach(e => { if (e.surf[0] !== 'w') return; const j = +e.surf.slice(1); if (j !== k) { if (j === next && !R) e.x = r1(e.x - d); e.surf = 'w' + mp(j); return; } const c = e.x + ((TYPES[e.type] || TYPES.inne).kind === 'rect' ? e.w / 2 : 0); let i = segs.findIndex(s => s.a != null && c >= s.a && c <= s.a + s.l); if (i < 0) i = segs.findLastIndex(s => s.a != null); e.x = r1(e.x - segs[i].a); e.surf = 'w' + (k + i); });
-  S.room.pts = out; S.room.lens = nl; S.room.src = ns; normalizeRoom(); planSel = null; return null;
+  if (S.room.dir0?.length === n) { const t = S.room.dir0[k], s = Math.sign(d) * Math.PI / 2; S.room.dir0.splice(k, 1, ...(L ? [t, t + s] : []), t, ...(R ? [t - s, t] : [])); }
+  if (!L || !R) delete S.room.diags; else (S.room.diags || []).forEach(q => { if (q.i > k) q.i += m - 1; if (q.j > k) q.j += m - 1; });
+  S.room.pts = out; S.room.lens = nl; S.room.src = ns; if (S.room.dir0) solveOutline(); else normalizeRoom(); planSel = null; return null;
 }
 let bump = null; const plNum = id => { const v = parseFloat($(id).value.trim().replace(',', '.')); return isNaN(v) ? null : v; };
 function openBump(k) { bump = { k, out: true, left: true }; $('lenSheet').classList.remove('on'); $('bpTitle').textContent = surfName('w' + k); ['bpX', 'bpW', 'bpD'].forEach(i => $(i).value = ''); bumpChips(); $('bumpSheet').classList.add('on'); setTimeout(() => $('bpX').focus(), 50); }
@@ -573,6 +631,7 @@ function renderPlan() {
     if (T.kind === 'rect') { const a = pScr({ x: f.o[0] + f.u[0] * e.x, z: f.o[2] + f.u[2] * e.x }), c = pScr({ x: f.o[0] + f.u[0] * (e.x + e.w), z: f.o[2] + f.u[2] * (e.x + e.w) }); pctx.lineWidth = 8; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke(); planElPos.push({ e, x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }); }
     else { const a = pScr({ x: f.o[0] + f.u[0] * e.x, z: f.o[2] + f.u[2] * e.x }); const cx = a.x + f.n[0] * 7, cy = a.y + f.n[2] * 7; pctx.beginPath(); pctx.arc(cx, cy, 5, 0, 7); pctx.fill(); pctx.strokeStyle = '#fff'; pctx.lineWidth = 1.5; pctx.stroke(); planElPos.push({ e, x: cx, y: cy }); }
   });
+  (S.room.diags || []).forEach(d => { const a = sp[d.i], c = sp[d.j]; pctx.setLineDash([6, 5]); pctx.strokeStyle = srcCol('typed'); pctx.lineWidth = 1.5; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke(); pctx.setLineDash([]); planLabel(a.x + (c.x - a.x) * .4, a.y + (c.y - a.y) * .4, '✓ ' + fmt(d.L), srcCol('typed')); });
   for (let k = 0; k < pts.length; k++) {
     const a = sp[k], c = sp[(k + 1) % pts.length]; const locked = S.room.lens[k] != null; const src = edgeSrc(k); const sel = planSel?.kind === 'edge' && planSel.k === k;
     pctx.strokeStyle = srcCol(src); pctx.lineWidth = sel ? 6 : 3.5; pctx.beginPath(); pctx.moveTo(a.x, a.y); pctx.lineTo(c.x, c.y); pctx.stroke();
@@ -590,6 +649,8 @@ function renderWallList() {
   const hdr = document.createElement('div'); hdr.className = 'small muted'; hdr.style.marginBottom = '4px'; hdr.innerHTML = `Z miarki <b>${st.done} / ${st.total}</b>. <span style="color:${COL.ok}">■</span> wpisane z miarki <span style="color:${COL.ar}">■</span> pomiar AR (orientacyjny) <span style="color:${COL.bad}">■</span> brak`; L.appendChild(hdr);
   const mk = (label, val, src, onclick) => { const el = document.createElement('div'); el.className = 'item'; el.innerHTML = `<span class="c" style="background:${srcCol(src)}"></span><div class="t"><b></b><span>${srcLabel(src)} – stuknij, aby wpisać wymiar z miarki</span></div><b style="font-variant-numeric:tabular-nums">${fmt(val)} cm</b>`; el.querySelector('b').textContent = label; el.onclick = onclick; el.style.cursor = 'pointer'; L.appendChild(el); };
   S.room.pts.forEach((_, k) => mk(`Ściana ${k + 1} (${nm[k]})`, S.room.lens[k] ?? edgeLen(k), edgeSrc(k), () => openLen({ kind: 'edge', k })));
+  (S.room.diags || []).forEach(d => mk(`Przekątna ${d.i + 1}–${d.j + 1}`, d.L, 'typed', () => openDiag(d.i, d.j)));
+  { const t = outlineMsg(); $('outWarn').style.display = t ? 'block' : 'none'; $('outWarnT').textContent = t; }
   mk('Wysokość H', S.room.H, hSrcOf(), () => openLen({ kind: 'H' }));
 }
 plan.addEventListener('pointerdown', e => { plan.setPointerCapture(e.pointerId); const r = plan.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; planDown = { x, y, t: Date.now(), moved: false }; const sp = S.room.pts.map(pScr); let vi = -1, bd = 22; sp.forEach((p, i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; vi = i; } }); planDrag = vi >= 0 ? { i: vi } : null; });
@@ -597,7 +658,7 @@ plan.addEventListener('pointermove', e => { if (!planDown) return; const r = pla
 function moveVertex(i, x, z) {
   const pts = S.room.pts, n = pts.length, P = pts[i], prev = pts[(i + n - 1) % n], next = pts[(i + 1) % n];
   if (S.room.ortho && n >= 4) { const vPrev = Math.abs(prev.x - P.x) < Math.abs(prev.z - P.z); const vNext = Math.abs(next.x - P.x) < Math.abs(next.z - P.z); if (vPrev) prev.x = x; else prev.z = z; if (vNext) next.x = x; else next.z = z; }
-  P.x = x; P.z = z;
+  P.x = x; P.z = z; delete S.room.dir0; delete S.room.diags;
   const lens = { ...S.room.lens }; delete lens[i]; delete lens[(i + n - 1) % n]; if (S.room.ortho) { delete lens[(i + 1) % n]; delete lens[(i + n - 2) % n]; } S.room.lens = lens;
 }
 function planEnd(e) {
@@ -697,7 +758,7 @@ function guideView() { setGuide3D(guide); build3D(null); viewGoal(guide.phase ==
 function guideRender() {
   const g = guide, n = N(); $('guide').style.display = 'block'; $('btnGuide').style.display = 'none';
   $('gDirs').style.display = g.phase === 'dir' ? 'flex' : 'none'; $('gForm').style.display = g.phase === 'enter' || g.phase === 'H' ? 'flex' : 'none';
-  $('gBack').style.display = g.phase === 'pick' ? 'none' : ''; $('gSkip').style.display = g.phase === 'enter' || g.phase === 'H' ? '' : 'none'; $('gDone').style.display = g.phase === 'done' ? '' : 'none'; $('gInfo').textContent = '';
+  $('gBack').style.display = g.phase === 'pick' ? 'none' : ''; $('gSkip').style.display = g.phase === 'enter' || g.phase === 'H' ? '' : 'none'; $('gDone').style.display = g.phase === 'done' ? '' : 'none'; $('gInfo').textContent = ''; $('gDiag').style.display = 'none';
   if (g.phase === 'pick') $('gTitle').textContent = 'Stuknij krawędź, od której zaczynasz';
   if (g.phase === 'dir') { $('gTitle').textContent = `Ściana ${g.k + 1} (${names()[g.k]}) – w którą stronę mierzysz dalej?`; $('gInfo').textContent = 'Patrząc na tę ścianę ze środka pokoju. Możesz też stuknąć strzałkę.'; }
   if (g.phase === 'enter' || g.phase === 'H') {
@@ -707,9 +768,9 @@ function guideRender() {
     $('gVal').value = src === 'typed' ? String(r1(cur)).replace('.', ',') : ''; $('gVal').placeholder = src === 'ar' ? 'ok. ' + fmt(cur) : 'cm'; $('gVal').focus({ preventScroll: true }); $('gVal').select(); g.warn = null;
   }
   if (g.phase === 'done') {
-    const left = S.room.pts.filter((_, k) => edgeSrc(k) !== 'typed').length; const bad = left ? 0 : solveOutline(); $('gVal').blur();
+    const left = S.room.pts.filter((_, k) => edgeSrc(k) !== 'typed').length; const msg = outlineMsg(); $('gVal').blur(); $('gDiag').style.display = msg ? '' : 'none';
     $('gTitle').textContent = left ? `Koniec obejścia – bez wymiaru: ${left}` : 'Obrys kompletny ✓';
-    $('gInfo').textContent = left ? 'Pominięte krawędzie zostały pomarańczowe. Możesz je stuknąć i wpisać później.' : bad > 1 ? `Uwaga: wpisane wymiary nie domykają się o ${fmt(bad)} cm. Sprawdź je – albo ściany nie są pod kątem prostym.` : 'Wszystkie ściany wpisane z miarki.';
+    $('gInfo').textContent = left ? 'Pominięte krawędzie zostały pomarańczowe. Możesz je stuknąć i wpisać później.' : msg || 'Wszystkie ściany wpisane z miarki.';
     rerender();
   }
   guideView();
@@ -815,7 +876,8 @@ function guideMeshes() {
   else { const c = g.dir > 0 ? 0xc026d3 : 0x0284c7; if (g.dir > 0) arrow(f.len * 0.05, f.len * 0.95, c, 1); else arrow(f.len * 0.95, f.len * 0.05, c, -1); }
 }
 function loop() { if (!running) return; stepCam(); updateCam(); renderer.render(scene, camera); requestAnimationFrame(loop); }
-function updateCam() { const t = orbit.target, r = orbit.r; camera.position.set(t.x + r * Math.sin(orbit.phi) * Math.sin(orbit.theta), t.y + r * Math.cos(orbit.phi), t.z + r * Math.sin(orbit.phi) * Math.cos(orbit.theta)); camera.lookAt(t); }
+function updateCam() { const t = orbit.target, r = orbit.r; const ls = Math.max(1, r / 620 * Math.min(1.2, 700 / (cv.clientHeight || 700))); for (const g of [roomGroup, dimGroup]) g?.children.forEach(o => { const c = o.userData.sc; if (c) o.scale.set(c[0] * ls, c[1] * ls, 1); }); // etykiety czytelne z daleka
+  camera.position.set(t.x + r * Math.sin(orbit.phi) * Math.sin(orbit.theta), t.y + r * Math.cos(orbit.phi), t.z + r * Math.sin(orbit.phi) * Math.cos(orbit.theta)); camera.lookAt(t); }
 
 const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 function flipped(f) { return vdot(vcross(f.u, f.v), f.n) < 0; }
@@ -848,7 +910,7 @@ function makeLabel(text, bg = 'rgba(255,255,255,.95)', fg = '#111', hcm = 14) {
   const c2 = document.createElement('canvas'); const c = c2.getContext('2d'); c.font = 'bold 28px system-ui'; const tw = c.measureText(text).width;
   c2.width = Math.ceil(tw + 28); c2.height = 44; c.font = 'bold 28px system-ui'; c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, c2.width, c2.height, 10); c.fill(); c.fillStyle = fg; c.textBaseline = 'middle'; c.fillText(text, 14, 23);
   const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
-  s.scale.set(c2.width / 44 * hcm, hcm, 1); s.renderOrder = 10; return s;
+  s.scale.set(c2.width / 44 * hcm, hcm, 1); s.userData.sc = [c2.width / 44 * hcm, hcm]; s.renderOrder = 10; return s;
 }
 function lines(segs, color, opacity = 1) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(segs.flat(), 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
 function gridSegs() { // siatka 50 cm przycięta do obrysu
@@ -971,9 +1033,12 @@ function objText() {
 /** DXF (ASCII, R12): rzut z wymiarami ścian u góry, pod nim widoki kolejnych ścian z elementami. */
 function dxfText() {
   const room = S.room, n = room.pts.length, H = room.H, nm = names(); const E = [];
-  const num = v => String(r1(v));
+  const num = v => String(Math.round(v * 1000) / 1000);
+  // R12 nie zna UTF-8: polskie litery i myślniki → ASCII, żeby każdy CAD pokazał je poprawnie
+  const asc = s => String(s).replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[–—]/g, '-').replace(/×/g, 'x').replace(/Ø/g, 'fi ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '');
+  const used = []; // opisy nie nachodzą na siebie – kolejny przesuwamy w dół
   const line = (l, x1, y1, x2, y2) => E.push('0', 'LINE', '8', l, '10', num(x1), '20', num(y1), '30', '0', '11', num(x2), '21', num(y2), '31', '0');
-  const text = (l, x, y, h, s, align) => { E.push('0', 'TEXT', '8', l, '10', num(x), '20', num(y), '30', '0', '40', String(h), '1', String(s)); if (align) E.push('72', '1', '11', num(x), '21', num(y), '31', '0'); };
+  const text = (l, x, y, h, s, align) => { s = asc(s); const tw = s.length * h * 0.85, bx = align ? x - tw / 2 : x; for (let t = 0; t < 12; t++) { if (!used.some(u => bx < u[0] + u[2] && u[0] < bx + tw && y < u[1] + u[3] && u[1] < y + h * 1.25)) break; y -= h * 1.5; } used.push([bx, y, tw, h * 1.25]); E.push('0', 'TEXT', '8', l, '10', num(x), '20', num(y), '30', '0', '40', String(h), '1', String(s)); if (align) E.push('72', '1', '11', num(x), '21', num(y), '31', '0'); };
   const circ = (l, x, y, r) => E.push('0', 'CIRCLE', '8', l, '10', num(x), '20', num(y), '30', '0', '40', num(r));
   const rect = (l, x, y, w, h) => { line(l, x, y, x + w, y); line(l, x + w, y, x + w, y + h); line(l, x + w, y + h, x, y + h); line(l, x, y + h, x, y); };
   const lay = (locked) => locked ? 'WYMIARY' : 'WYMIARY_BRAK';
@@ -982,9 +1047,10 @@ function dxfText() {
   for (let k = 0; k < n; k++) {
     const a = P[k], b = P[(k + 1) % n]; line('SCIANY', a.x, a.y, b.x, b.y);
     const f = wallFrame(room.pts, k); const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; const nx = f.n[0], ny = -f.n[2]; // normalna do środka w układzie DXF
-    text(lay(room.lens[k] != null), mx + nx * 14, my + ny * 14, 8, `${k + 1}: ${fmt(wallLen(k))}${room.lens[k] != null ? '' : ' ?'}`, true);
-    text('OPISY', mx - nx * 14, my - ny * 14, 6, nm[k], true);
+    const put = (l, h, s, side) => { const off = 10 + Math.abs(nx) * s.length * h * 0.43 + Math.abs(ny) * h / 2; text(l, mx + nx * off * side, my + ny * off * side - h / 2, h, s, true); };
+    put(lay(room.lens[k] != null), 8, `${k + 1}: ${fmt(wallLen(k))}${room.lens[k] != null ? '' : ' ?'}`, 1); put('OPISY', 6, nm[k], -1);
   }
+  (room.diags || []).forEach(d => { const a = P[d.i], b = P[d.j]; line('PRZEKATNE', a.x, a.y, b.x, b.y); text('WYMIARY', a.x + (b.x - a.x) * .4, a.y + (b.y - a.y) * .4, 7, `przek. ${d.i + 1}-${d.j + 1}: ${fmt(d.L)}`, true); });
   // elementy w rzucie
   S.elements.forEach(e => {
     const T = TYPES[e.type] || TYPES.inne;
@@ -994,7 +1060,7 @@ function dxfText() {
     else { circ('ELEMENTY', a[0] + nx, a[1] + ny, 3); text('OPISY', a[0] + nx * 2, a[1] + ny * 2, 3.5, `${e.name} h=${fmt(e.y)}`, true); }
   });
   const minY = Math.min(...P.map(p => p.y)); const maxX = Math.max(...P.map(p => p.x));
-  text('OPISY', 0, 20, 12, `${room.name || 'Pomieszczenie'} – rzut, H=${fmt(H)}${room.Hlocked ? '' : ' ?'} cm`);
+  text('OPISY', 0, 34, 12, `${room.name || 'Pomieszczenie'} – rzut, H=${fmt(H)}${room.Hlocked ? '' : ' ?'} cm`);
   // --- widoki ścian pod rzutem
   let x0 = 0, y0 = minY - 60 - H; const gap = 40; let rowMaxX = 0;
   for (let k = 0; k < n; k++) {
@@ -1012,7 +1078,7 @@ function dxfText() {
   }
   const layer = (name, color) => ['0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS'];
   return ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '5', '0', 'ENDSEC',
-    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '6', ...layer('SCIANY', 7), ...layer('OTWORY', 4), ...layer('ELEMENTY', 1), ...layer('OPISY', 8), ...layer('WYMIARY', 3), ...layer('WYMIARY_BRAK', 1), '0', 'ENDTAB', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '7', ...layer('PRZEKATNE', 8), ...layer('SCIANY', 7), ...layer('OTWORY', 4), ...layer('ELEMENTY', 1), ...layer('OPISY', 8), ...layer('WYMIARY', 3), ...layer('WYMIARY_BRAK', 1), '0', 'ENDTAB', '0', 'ENDSEC',
     '0', 'SECTION', '2', 'ENTITIES', ...E, '0', 'ENDSEC', '0', 'EOF'].join('\n');
 }
 
@@ -1420,7 +1486,7 @@ function computeRoomFromCorners(first) {
   if (merged && first) toast(`Pominięto ${merged} mikro-ścian${merged === 1 ? 'ę' : 'y'} (< 20 cm – ościeżnice/listwy).`);
   const typed = {}; if (!first) S.room.pts.forEach((_, k) => { if (S.room.src[k] === 'typed') typed[k] = S.room.lens[k]; });
   { const mx = Math.min(...pts.map(p => p.x)), mz = Math.min(...pts.map(p => p.z)); const o = fromRoom([mx, 0, mz]); AR.origin = { x: o.x, z: o.z }; pts = pts.map(p => ({ x: p.x - mx, z: p.z - mz })); } // przesunięcie rzutu = przesunięcie początku układu w AR
-  S.room.pts = pts.map(p => ({ x: r1(p.x), z: r1(p.z) })); normalizeRoom();
+  delete S.room.dir0; delete S.room.diags; S.room.pts = pts.map(p => ({ x: r1(p.x), z: r1(p.z) })); normalizeRoom();
   S.room.lens = {}; S.room.src = {}; S.room.pts.forEach((_, k) => { S.room.lens[k] = r1(edgeLen(k)); S.room.src[k] = 'ar'; });
   for (const k of Object.keys(typed)) if (+k < S.room.pts.length) { setEdgeLength(+k, typed[k]); S.room.src[k] = 'typed'; }
 }
@@ -1495,7 +1561,7 @@ function renderArSummary() {
   el.innerHTML = AR.closed || Object.values(S.room.src).includes('ar') ? `<h3>Ostatni pomiar</h3><p>Ścian: <b>${N()}</b> · z miarki <b>${st.done}/${st.total}</b> · AR: ${st.ar} · elementów: <b>${S.elements.length}</b></p><div class="row"><button class="btn sec" id="arGoPlan">Rzut →</button><button class="btn" id="arAgain">Dodaj elementy w AR</button></div>` : '<h3>Ostatni pomiar</h3><p class="muted small">Brak. Po pomiarze zobaczysz tu podsumowanie. Rzut możesz też narysować ręcznie w zakładce „Rzut”.</p>';
   const a = $('arGoPlan'); if (a) a.onclick = () => go('plan'); const b = $('arAgain'); if (b) b.onclick = () => { if (!arSupported) { toast('AR niedostępne'); return; } if (!AR.closed) { toast('Brak obrysu z tej sesji – zacznij nowy pomiar AR.'); return; } startAR(); };
 }
-window.__ar = { addBump, AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, depthWallHit, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p), getWork: () => work };
+window.__ar = { addBump, outlineState, outlineMsg, solveOutline, dxfText, AR, motion, arRaw, setDepthPlane: v => { depthPlane = v; }, depthWallHit, arAddPoint, arCloseOutline, setArMode, setTarget: v => { target = v; }, setView: v => { viewPose = v; }, rayWalls, rayFloor, chooseTarget, toRoom: p => toRoom(p), getWork: () => work };
 
 /* ---------- start ---------- */
 (function init() {
