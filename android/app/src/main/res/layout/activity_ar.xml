@@ -23,7 +23,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false" android:layout_marginTop="8dp">
             <Button android:id="@+id/btnUndo" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:text="↶ Cofnij" android:textAllCaps="false" android:backgroundTint="#334155" android:textColor="#F1F5F9" android:layout_marginEnd="6dp" />
             <Button android:id="@+id/btnAdd" android:layout_width="0dp" android:layout_weight="2" android:layout_height="56dp" android:text="＋ Dodaj punkt" android:textAllCaps="false" android:textSize="17sp" android:backgroundTint="#F59E0B" android:textColor="#0F172A" android:layout_marginEnd="6dp" />
-            <Button android:id="@+id/btnClose" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:text="Zamknij obrys" android:textAllCaps="false" android:textSize="12sp" android:backgroundTint="#334155" android:textColor="#F1F5F9" />
+            <Button android:id="@+id/btnClose" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:text="Zamknij obrys" android:textAllCaps="false" android:textSize="11sp" android:paddingStart="4dp" android:paddingEnd="4dp" android:backgroundTint="#334155" android:textColor="#F1F5F9" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

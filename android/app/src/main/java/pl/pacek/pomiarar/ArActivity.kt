@@ -73,7 +73,7 @@ class ArActivity : AppCompatActivity() {
         b.modeElements.setOnClickListener { setMode(Mode.ELEMENTS) }
         b.btnAdd.setOnClickListener { doTap() }
         b.btnUndo.setOnClickListener { m.undo(); refreshUi() }
-        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS && !m.closed) { m.closeOutline(); advance(false, null) } else if (squareReady()) m.finishColumn() else m.toggleAlign(); refreshUi() }
+        b.btnClose.setOnClickListener { if (m.mode == Mode.CORNERS && !m.closed) { if (m.perimeter() > 40) closeBigDialog() else { m.closeOutline(); advance(false, null) } } else if (squareReady()) m.finishColumn() else m.toggleAlign(); refreshUi() }
         b.btnFinish.setOnClickListener { finishDialog() }
         b.typeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, EL_TYPES.map { it.name })
         b.typeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -98,6 +98,8 @@ class ArActivity : AppCompatActivity() {
         refreshUi()
     }
 
+    private fun closeBigDialog() { AlertDialog.Builder(this).setTitle("Zamknąć obrys?").setMessage("Najdokładniej: stań przy narożniku 1, nakieruj na niego celownik i wybierz „Celuję w narożnik 1”. Dzięki temu apka policzy i rozłoży dryf.")
+        .setPositiveButton("Celuję w narożnik 1") { _, _ -> m.closeAtTarget(); advance(false, null); refreshUi() }.setNeutralButton("Połącz prostą") { _, _ -> m.closeOutline(); advance(false, null); refreshUi() }.setNegativeButton("Wróć", null).show() }
     private fun squareReady() = m.mode == Mode.ELEMENTS && m.typeKey == "slup" && m.pending.size == 2
     private fun doTap() { val c = m.closed; val h = m.H; m.tap(System.currentTimeMillis()); advance(c, h); refreshUi() }
     /** Po zamknięciu obrysu od razu wysokość, po wysokości od razu elementy. */
@@ -148,7 +150,7 @@ class ArActivity : AppCompatActivity() {
         if (m.closed && (wasLost || speed > 6.0) && now - lastWarn > 8000) { lastWarn = now; runOnUiThread { showToast("Telefon na chwilę zgubił położenie. Sprawdź, czy szkielet leży na narożnikach – jeśli nie, „Wyrównaj szkielet”.") } }
         wasLost = false
         // podłoga: jedna wspólna wysokość ze wszystkich płaszczyzn poziomych
-        floor.update(now, camPos.y, session.getAllTrackables(Plane::class.java).filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }.map { it.centerPose.ty().toDouble() to planeArea(it) })
+        floor.update(now, camPos.y, session.getAllTrackables(Plane::class.java).filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null && it.type == Plane.Type.HORIZONTAL_UPWARD_FACING && kotlin.math.hypot(it.centerPose.tx() - camPos.x, it.centerPose.tz() - camPos.z) < max(6.0, max(it.extentX, it.extentZ) * 0.6) }.map { it.centerPose.ty().toDouble() to planeArea(it) })
         if (floor.ready && sceneView.planeRenderer.isEnabled) sceneView.planeRenderer.isEnabled = false // kropki tylko podczas skanowania podłogi
         // narożniki trzymane na kotwicach ARCore
         for (r in m.rays) { val a = r.tag as? RayAnchor

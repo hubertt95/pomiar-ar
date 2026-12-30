@@ -149,10 +149,18 @@ class MeasureTest {
         assertTrue(tapAt(m, cam(), V3(0.0, floorY, 0.0)))
         assertEquals(420.0, m.wallFrame(0).len, 1.0); assertEquals(350.0, m.wallFrame(1).len, 1.0)
     }
-    /** domknięcie ma wyrównać różnicę, nie podwoić jej */
-    @Test fun closureMovesTowardLastTap() {
+    /** rozjazd przy domknięciu (dryf 20 cm) nie może popsuć długości ścian */
+    @Test fun closureKeepsLengths() {
         val m = Measure(); for ((x, z) in room) tapAt(m, cam(), V3(x, floorY, z)); assertTrue(tapAt(m, cam(), V3(0.2, floorY, 0.0)))
-        assertTrue(m.roomPts.minOf { m.fromRoom(it).hdist(V3(0.2, floorY, 0.0)) } < 0.12)
+        for (k in 0 until 4) assertEquals(if (k % 2 == 0) 420.0 else 350.0, m.wallFrame(k).len, 3.0)
+    }
+    /** długi korytarz: mapa obraca się po drodze, każda okolica ma inną podłogę, na końcu 1 m rozjazdu – obrys ma zostać prostokątem 60×3 m */
+    @Test fun longRoomWithDrift() {
+        val m = Measure(); fun w(x: Double, z: Double, a: Double, y: Double) = V3(Math.cos(a) * x - Math.sin(a) * z, y, Math.sin(a) * x + Math.cos(a) * z)
+        val c = listOf(0.0 to 0.0, 60.0 to 0.0, 60.0 to 3.0, 0.0 to 3.0, 0.0 to 0.0); val a = listOf(0.0, 0.03, 0.03, 0.06, 0.06)
+        for (i in c.indices) { val y = floorY - c[i].first * 0.01; val p = w(c[i].first, c[i].second, a[i], y); val cm = w(if (c[i].first > 1) 58.0 else 2.0, 1.5, a[i], y + 1.5)
+            t += 500; m.onFrame(t, FrameInput(cm, (p - cm).norm(), floorY = y)); if (i < 4) assertTrue(m.tap(t)) else assertTrue(m.closeAtTarget()) }
+        assertEquals(4, m.roomPts.size); assertEquals(6000.0, m.wallFrame(0).len, 40.0); assertEquals(300.0, m.wallFrame(1).len, 15.0); assertEquals(300.0, m.wallFrame(3).len, 15.0)
     }
     @Test fun floorEstimatorPicksRealFloor() {
         val f = FloorEstimator(); f.update(0, 0.0, listOf(-1.30 to 0.3)); f.update(900, 0.0, listOf(-1.30 to 0.3)); assertTrue(!f.ready)
